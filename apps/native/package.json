@@ -1,0 +1,14 @@
+{
+  "name": "@whispr/native",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "app": "node build.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

@@ -151,8 +151,7 @@ export function Home() {
             danger.
           </p>
           <p>
-            Voice and video calls, public channels and desktop apps aren't built yet. The code is
-            open, so you can{" "}
+            Voice and video calls and public channels aren't built yet. The code is open, so you can{" "}
             <a href={SOURCE} className="text-text underline underline-offset-4">
               check our claims
             </a>{" "}

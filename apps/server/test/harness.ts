@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Writable } from "node:stream"
+import { APP_ORIGIN, SESSION_HEADER } from "@whispr/protocol"
 import { MemoryStore, WhisprClient, type LocalMessage } from "@whispr/sdk"
 import pg from "pg"
 import { inject } from "vitest"
@@ -84,16 +85,23 @@ export class Browser {
   readonly received: LocalMessage[] = []
   readonly #server: TestServer
   cookie = ""
+  /** What an installed app holds instead of a cookie. */
+  token = ""
+  readonly origin: string
 
-  constructor(server: TestServer, store?: MemoryStore) {
+  constructor(server: TestServer, store?: MemoryStore, origin = ORIGIN) {
     this.#server = server
+    this.origin = origin
     if (store) this.store = store
     this.client = new WhisprClient(
       {
         url: server.address,
         fetch: (input, init) => this.fetch(input as string, init),
         openSocket: (url) =>
-          new WebSocket(url, { headers: { cookie: this.cookie, origin: ORIGIN } } as never),
+          new WebSocket(url, {
+            headers: { cookie: this.cookie, origin: this.origin },
+            ...(this.origin === APP_ORIGIN && { protocols: ["whispr", this.token] }),
+          } as never),
       },
       this.store,
     )
@@ -108,10 +116,12 @@ export class Browser {
     this.transmitted.push(input)
     const headers = new Headers(init.headers)
     if (this.cookie) headers.set("cookie", this.cookie)
-    headers.set("origin", ORIGIN)
+    if (this.token) headers.set("authorization", `Bearer ${this.token}`)
+    headers.set("origin", this.origin)
     headers.set("x-client-ip", CLIENT_IP)
     const response = await fetch(input, { ...init, headers })
     for (const value of response.headers.getSetCookie()) this.cookie = value.split(";")[0]!
+    this.token = response.headers.get(SESSION_HEADER) ?? this.token
     return response
   }
 

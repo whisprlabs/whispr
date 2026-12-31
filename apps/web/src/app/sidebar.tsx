@@ -22,6 +22,7 @@ import { Badges } from "../ui/badges.tsx"
 import { Button, Empty, IconButton, RightClick, type MenuItem } from "../ui/kit.tsx"
 import { Wordmark } from "../ui/logo.tsx"
 import { Glide, Speaking, useTravel } from "../ui/motion.tsx"
+import { AppNotice } from "./move.tsx"
 import { OfficialRow } from "./official.tsx"
 import { isRequest } from "./shell.tsx"
 
@@ -195,6 +196,7 @@ export function Sidebar({
           </Empty>
         )}
       </Glide>
+      <AppNotice />
     </section>
   )
 }

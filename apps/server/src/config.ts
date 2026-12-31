@@ -13,6 +13,8 @@ const env = z.object({
   /** Uploads and messages pause when the disk has less free space than this. */
   MIN_FREE_DISK_MB: z.coerce.number().min(0).default(1000),
   WEB_DIR: z.string().optional(),
+  /** Installers for the desktop and Android apps, with the apps.json that lists them. */
+  APPS_DIR: z.string().optional(),
   ROLES: z
     .string()
     .default("api,gateway,worker")

@@ -37,6 +37,10 @@ Something in front of the server, such as a hosting company or a proxy, may keep
 
 Messages, files, keys and drafts are in IndexedDB, sealed with AES-256-GCM under a key the browser won't export. This protects a copied browser profile from a quick look. It doesn't protect against someone who can run code as you. Message ids, conversation ids and sort order are not sealed.
 
+The Windows and Android apps keep the same things, sealed the same way, in one SQLite file. On Windows, the key is encrypted for your Windows account, so the copied file is useless elsewhere. On Android, it relies on the storage that Android gives each app. The app's session token is sealed in there too. In the browser, that token is a cookie scripts can't read.
+
+Moving to another device sends the history through Saved messages: sealed parts are uploaded like attachments, their keys travel inside MLS, and the new device deletes each part from the server once it has it. If it never does, they expire after 30 days like any file. The server can see that parts were uploaded, and how big they are.
+
 Theme, notification and layout choices are in local storage.
 
 ## Choices worth knowing about

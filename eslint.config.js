@@ -4,7 +4,15 @@ import { defineConfig, globalIgnores } from "eslint/config"
 import ts from "typescript-eslint"
 
 export default defineConfig(
-  globalIgnores(["**/dist/", "**/.turbo/", ".data/", "test-results/", "playwright-report/"]),
+  globalIgnores([
+    "**/dist/",
+    "**/dist-app/",
+    "**/gen/",
+    "**/.turbo/",
+    ".data/",
+    "test-results/",
+    "playwright-report/",
+  ]),
   js.configs.recommended,
   ts.configs.recommendedTypeChecked,
   {

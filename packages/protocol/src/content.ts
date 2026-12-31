@@ -5,6 +5,9 @@ import { limits, uuid } from "./common.ts"
 const body = z.string().max(limits.bodyChars)
 const expiresIn = z.int().min(5).max(31_536_000).nullable()
 
+/** Keeps the list of files in one part well inside the size of a message. */
+export const HISTORY_FILES = 500
+
 export const attachment = z.object({
   blobId: uuid,
   key: z.base64().length(44),
@@ -38,6 +41,27 @@ export const content = z.discriminatedUnion("t", [
     name: z.string().trim().max(80),
     description: z.string().trim().max(500),
     expiresIn,
+  }),
+  /**
+   * One of my devices hands its history to another, a sealed part at a time. With `files`, the part
+   * is those files back to back. Without, it is messages. Only honoured in Saved messages.
+   */
+  z.object({
+    t: z.literal("history"),
+    from: uuid,
+    to: uuid,
+    part: attachment.pick({ blobId: true, key: true, iv: true }),
+    files: z
+      .array(z.tuple([uuid, z.int().min(0)]))
+      .max(HISTORY_FILES)
+      .optional(),
+    last: z.boolean(),
+  }),
+  z.object({
+    t: z.literal("moved"),
+    to: uuid,
+    added: z.int().min(0),
+    missing: z.int().min(0),
   }),
 ])
 export type Content = z.infer<typeof content>

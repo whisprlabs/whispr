@@ -11,7 +11,7 @@ flowchart TB
   subgraph Device
     UI["apps/web"] --> SDK["packages/sdk"]
     SDK --> C["packages/crypto (MLS)"]
-    SDK --> I[("IndexedDB, sealed")]
+    SDK --> I[("IndexedDB, or SQLite in the apps. Sealed")]
   end
   SDK -- "HTTPS: every write" --> API
   GW -- "WebSocket: hints and new ciphertext" --> SDK
@@ -37,6 +37,10 @@ One Node process runs all three roles by default. `ROLES=api`, `gateway` and `wo
 5. The worker deletes it once every live device has acknowledged.
 
 The socket is only a shortcut. After any gap, a device compares its cursor with the server and fetches what it missed.
+
+## The apps
+
+`apps/native` is a Rust program that shows the same interface from its own files. It adds what a page can't have: a SQLite store behind the SDK's `Store` interface, a key protected by the system, a tray icon, save dialogs and notifications. Everything else, encryption included, is the code the website runs. `apps/web/src/lib/platform.ts` is where the two part ways.
 
 ## Groups and devices
 

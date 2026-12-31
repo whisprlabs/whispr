@@ -3,3 +3,7 @@ pnpm-lock.yaml
 packages/database/migrations
 packages/crypto/test/vectors
 verification
+dist-app
+apps/native/gen
+apps/native/out
+apps/native/target

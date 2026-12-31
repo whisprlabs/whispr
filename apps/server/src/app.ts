@@ -6,11 +6,11 @@ import helmet from "@fastify/helmet"
 import serveStatic from "@fastify/static"
 import websocket from "@fastify/websocket"
 import { connect, migrateDatabase } from "@whispr/database"
-import type { ApiErrorBody } from "@whispr/protocol"
+import { APP_ORIGIN, SESSION_HEADER, type ApiErrorBody } from "@whispr/protocol"
 import { sql } from "drizzle-orm"
 import Fastify, { LogController, type FastifyError, type FastifyReply } from "fastify"
 import { ZodError } from "zod"
-import { authenticate } from "./auth.ts"
+import { authenticate, fromApp } from "./auth.ts"
 import { BlobStore } from "./blob-store.ts"
 import type { Config } from "./config.ts"
 import type { Context } from "./context.ts"
@@ -77,6 +77,12 @@ export async function buildApp(config: Config, logStream?: Writable) {
   app.addHook("onSend", async (_request, reply) => {
     void reply.header("permissions-policy", "camera=(), geolocation=(), microphone=(self)")
   })
+  app.addHook("onRequest", async (request, reply) => {
+    // The apps look here for a newer version, and have to be able to read a "no" too.
+    if (request.url.startsWith("/files/")) {
+      void reply.header("access-control-allow-origin", APP_ORIGIN)
+    }
+  })
   await app.register(websocket, { options: { maxPayload: 4096 } })
 
   app.addHook("onResponse", async (request, reply) => {
@@ -115,16 +121,30 @@ export async function buildApp(config: Config, logStream?: Writable) {
 
   await app.register(
     async (api) => {
-      api.addHook("onRequest", async (request) => {
+      api.addHook("onRequest", async (request, reply) => {
+        if (fromApp(request)) {
+          void reply
+            .header("access-control-allow-origin", APP_ORIGIN)
+            .header("access-control-expose-headers", SESSION_HEADER)
+          if (request.method === "OPTIONS") {
+            return reply
+              .header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE")
+              .header("access-control-allow-headers", "authorization, content-type")
+              .header("access-control-max-age", "7200")
+              .status(204)
+              .send()
+          }
+        }
         const upgrade = request.headers.upgrade !== undefined
         if (request.method !== "GET" || upgrade) {
-          if (request.headers.origin !== config.ORIGIN) {
+          if (request.headers.origin !== config.ORIGIN && !fromApp(request)) {
             throw new HttpError(403, "forbidden", "Request came from another site")
           }
         }
         request.auth = await authenticate(ctx, request)
       })
       api.addHook("onSend", async (_request, reply) => {
+        void reply.header("vary", "origin")
         if (!reply.hasHeader("cache-control")) void reply.header("cache-control", "no-store")
       })
       if (config.ROLES.includes("api")) {
@@ -169,6 +189,20 @@ export async function buildApp(config: Config, logStream?: Writable) {
       const page = /^\/(app|admin)(\/|$)/.exec(path)?.[1]
       if (page) return reply.sendFile(`${page}/index.html`)
       return sendHome(reply)
+    })
+  }
+
+  if (config.APPS_DIR && existsSync(config.APPS_DIR)) {
+    await app.register(serveStatic, {
+      root: config.APPS_DIR,
+      prefix: "/files/",
+      decorateReply: false,
+      cacheControl: false,
+      index: false,
+      setHeaders: (reply, path) => {
+        void reply.header("cache-control", "no-cache")
+        if (!path.endsWith(".json")) void reply.header("content-disposition", "attachment")
+      },
     })
   }
 

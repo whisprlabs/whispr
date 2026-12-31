@@ -44,6 +44,12 @@ Turn off anything that rewrites or injects scripts, such as Rocket Loader or aut
 - **Restore:** never restore an old backup over a live database without need. Devices are ahead of it, and they'll have to rebuild their groups.
 - **Watch:** `/readyz` for uptime. Logs hold route, status and duration, without addresses or names.
 
+## Offer the apps
+
+An app is built for one server, so nobody else can build yours. Follow [apps/native](apps/native/README.md), then copy everything from `apps/native/out/` to `infrastructure/docker/apps/` on the server, or to the folder in `APPS_FOLDER`. There's no restart. The download page lists what's there, browsers start suggesting it, and installed apps notice when the version goes up.
+
+Without that folder, the page says that your server doesn't offer the apps.
+
 ## Settings
 
 | Variable           | Default              | Meaning                                                                         |
@@ -54,6 +60,7 @@ Turn off anything that rewrites or injects scripts, such as Rocket Loader or aut
 | `UPLOAD_LIMIT_MB`  | `5000`               | Room for everyone's files together                                              |
 | `MIN_FREE_DISK_MB` | `1000`               | Uploads and messages pause below this much free disk. Raise it on a shared disk |
 | `WEB_DIR`          | none                 | Built web app to serve. Leave out if something else serves it                   |
+| `APPS_DIR`         | none                 | Folder with the installers and `apps.json`, served under `/files/`              |
 | `HOST`, `PORT`     | `127.0.0.1`, `4600`  | Where to listen                                                                 |
 | `CLIENT_IP_HEADER` | the socket's address | Header with the visitor's address, for rate limits                              |
 | `ROLES`            | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                                |

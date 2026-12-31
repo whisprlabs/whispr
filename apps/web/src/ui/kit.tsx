@@ -8,6 +8,10 @@ const variants = {
   ghost: "text-muted hover:bg-raised hover:text-text",
   danger: "bg-raised text-danger hover:brightness-[1.18]",
 }
+/** For links that look like a button. */
+export const buttonStyle = (variant: keyof typeof variants, className = "") =>
+  `inline-flex min-h-10 items-center justify-center gap-2 rounded-lg press px-4 text-sm disabled:opacity-50 ${variants[variant]} ${className}`
+
 export function Button({
   variant = "secondary",
   busy = false,
@@ -20,7 +24,7 @@ export function Button({
       type="button"
       {...props}
       disabled={props.disabled || busy}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg press px-4 text-sm disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={buttonStyle(variant, className)}
     >
       {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
       {children}

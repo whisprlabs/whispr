@@ -1,8 +1,9 @@
 import type { Attachment } from "@whispr/protocol"
 import { limits } from "@whispr/protocol"
 import { useEffect, useState } from "react"
-import { client, messageOf } from "./client.ts"
+import { client, messageOf, toast } from "./client.ts"
 import { mediaKind } from "./media-kind.ts"
+import { isApp } from "./platform.ts"
 
 export interface Outgoing {
   name: string
@@ -72,9 +73,21 @@ export function useAttachment(file: Attachment, enabled: boolean) {
 
 export async function saveFile(file: Attachment) {
   const url = toObjectUrl(await client.openFile(file), file.mime)
-  download(url, file.name)
+  await download(url, file.name)
 }
-export function download(url: string, name: string) {
+export async function download(url: string, name: string) {
+  if (isApp) {
+    const [{ save }, { writeFile }] = await Promise.all([
+      import("@tauri-apps/plugin-dialog"),
+      import("@tauri-apps/plugin-fs"),
+    ])
+    const path = await save({ defaultPath: name })
+    if (path) {
+      await writeFile(path, new Uint8Array(await (await fetch(url)).arrayBuffer()))
+      toast("Saved")
+    }
+    return URL.revokeObjectURL(url)
+  }
   const link = document.createElement("a")
   link.href = url
   link.download = name
@@ -82,6 +95,13 @@ export function download(url: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+async function loadAvatar(id: string): Promise<BlobPart> {
+  if (isApp) return (await client.api.download(id)) as Uint8Array<ArrayBuffer>
+  // Not through the client, because the admin page shows pictures without one.
+  const response = await fetch(`/api/v1/blobs/${id}`)
+  if (!response.ok) throw new Error("No picture")
+  return response.arrayBuffer()
+}
 const avatars = new Map<string, Promise<string | null>>()
 /** Avatars are ordinary profile pictures, not encrypted, so they are cached by id. */
 export function useAvatar(id: string | null | undefined) {
@@ -92,14 +112,8 @@ export function useAvatar(id: string | null | undefined) {
     let active = true
     const pending =
       avatars.get(id) ??
-      // Not through the client, because the admin page shows pictures without one.
-      fetch(`/api/v1/blobs/${id}`)
-        .then(async (response) => {
-          if (!response.ok) throw new Error("No picture")
-          return URL.createObjectURL(
-            new Blob([await response.arrayBuffer()], { type: "image/webp" }),
-          )
-        })
+      loadAvatar(id)
+        .then((data) => URL.createObjectURL(new Blob([data], { type: "image/webp" })))
         .catch(() => {
           avatars.delete(id)
           return null

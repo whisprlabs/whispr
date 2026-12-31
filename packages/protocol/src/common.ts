@@ -2,6 +2,11 @@ import { z } from "zod"
 
 export const PROTOCOL_VERSION = 1
 
+/** The page address inside our installed apps. It can't belong to a website. */
+export const APP_ORIGIN = "https://tauri.localhost"
+/** Carries the session to an app, which has no cookies for the server. */
+export const SESSION_HEADER = "x-whispr-session"
+
 export const limits = {
   attachmentBytes: 25 * 1024 * 1024,
   avatarBytes: 256 * 1024,

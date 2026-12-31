@@ -92,4 +92,16 @@ export function blobRoutes(app: FastifyInstance, ctx: Context) {
       .header("cache-control", "private, max-age=31536000, immutable")
       .send(ctx.blobs.read(id))
   })
+
+  app.delete("/blobs/:id", async (request) => {
+    const { userId } = approved(request)
+    const { id } = idParams.parse(request.params)
+    const [gone] = await db
+      .delete(blobs)
+      .where(and(eq(blobs.id, id), eq(blobs.ownerId, userId), eq(blobs.avatar, false)))
+      .returning()
+    if (!gone) throw notFound("That file is no longer available")
+    await ctx.blobs.remove(id)
+    return { ok: true }
+  })
 }

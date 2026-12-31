@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react"
 import { attempt, client, enterApp, messageOf, toast, useApp } from "../lib/client.ts"
 import { useFingerprint } from "../lib/fingerprint.ts"
 import { download } from "../lib/media.ts"
+import { isAndroid, isApp, site } from "../lib/platform.ts"
 import { Button, Field } from "../ui/kit.tsx"
 import { Mark, Wordmark } from "../ui/logo.tsx"
 import { Voice } from "../ui/motion.tsx"
@@ -13,6 +14,7 @@ type Mode = "login" | "register" | "recover"
 /** "Chrome on Windows": enough to recognise a device in a list, and nothing more exact. */
 function deviceName(): string {
   const agent = navigator.userAgent
+  if (isApp) return isAndroid ? "Android app" : "Windows app"
   const find = (pairs: [RegExp, string][]) => pairs.find(([test]) => test.test(agent))?.[1]
   const browser = find([
     [/Edg\//, "Edge"],
@@ -79,7 +81,7 @@ export function AuthScreen() {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">
       <main className="mx-auto flex w-full max-w-md flex-col justify-center px-6 py-10">
-        <a href="/" className="mb-10 w-fit" aria-label="Whispr home page">
+        <a {...site("/")} className="mb-10 w-fit" aria-label="Whispr home page">
           <Wordmark className="text-2xl" />
         </a>
         <h1 className="mb-1 text-xl font-semibold">{copy.title}</h1>
@@ -201,7 +203,7 @@ export function CodeList({ codes }: { codes: string[] }) {
         </Button>
         <Button
           onClick={() =>
-            download(
+            void download(
               URL.createObjectURL(new Blob([codes.join("\n")], { type: "text/plain" })),
               "whispr-recovery-codes.txt",
             )
@@ -242,8 +244,9 @@ export function DeviceGate() {
       <div>
         <h1 className="text-xl font-semibold">Approve this device</h1>
         <p className="mt-2 text-sm text-muted">
-          On a device you already use, open Settings, then Devices. Approve this one only if the
-          code there matches this:
+          {isApp
+            ? "In the browser you already use, open Settings, then Data and storage, and choose Move to an app. Your messages come along. Continue there only if the code matches this:"
+            : "On a device you already use, open Settings, then Devices. Approve this one only if the code there matches this:"}
         </p>
       </div>
       <output className="rounded-lg border bg-surface p-4 text-center font-mono text-lg">
@@ -251,7 +254,9 @@ export function DeviceGate() {
       </output>
       <p className="text-sm text-muted">
         This page moves on by itself once it's approved. New messages will arrive here. Older ones
-        stay on your other device unless you import a backup.
+        {isApp
+          ? " arrive when you move them."
+          : " stay on your other device unless you import a backup."}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => setTaking(true)}>I lost my other devices</Button>

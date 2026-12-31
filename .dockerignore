@@ -8,3 +8,8 @@ docs
 e2e
 test-results
 verification
+**/dist-app
+apps/native/gen
+apps/native/out
+apps/native/target
+apps/native/icons

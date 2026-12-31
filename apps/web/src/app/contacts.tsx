@@ -5,6 +5,7 @@ import qrcode from "qrcode-generator"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
+import { SERVER } from "../lib/platform.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Badges, Name } from "../ui/badges.tsx"
 import { Button, Dialog, Empty, ErrorNote, IconButton, Menu, Spinner } from "../ui/kit.tsx"
@@ -117,7 +118,7 @@ export function Contacts({ onAdd }: { onAdd: () => void }) {
 }
 
 function ShareName({ username, onClose }: { username: string; onClose: () => void }) {
-  const link = `${location.origin}/app/#add=${username}`
+  const link = `${SERVER}/app/#add=${username}`
   const code = qrcode(0, "M")
   code.addData(link)
   code.make()

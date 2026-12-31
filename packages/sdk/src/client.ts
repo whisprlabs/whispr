@@ -18,7 +18,9 @@ import {
   type StoredKeyPackage,
 } from "@whispr/crypto"
 import {
+  HISTORY_FILES,
   content as contentSchema,
+  limits,
   type Attachment,
   type Content,
   type ConversationDetail,
@@ -30,7 +32,7 @@ import {
   type WireMessage,
 } from "@whispr/protocol"
 import { Api, ApiError, NetworkError, type Progress, type Transport } from "./api.ts"
-import { applyContent, notice } from "./content.ts"
+import { applyContent, notice, type ChatContent } from "./content.ts"
 import { LiveSocket } from "./socket.ts"
 import type { Store, StoreWrite } from "./store.ts"
 import { Trust } from "./trust.ts"
@@ -76,6 +78,9 @@ interface Backup {
   messages: LocalMessage[]
   settings: Record<string, ConversationSettings>
 }
+type History = Extract<Content, { t: "history" }>
+/** At worst three bytes each, which still fits in one upload. */
+const HISTORY_CHARS = 8_000_000
 
 const defaultSettings: ConversationSettings = {
   name: "",
@@ -317,6 +322,7 @@ export class WhisprClient {
     )
     await this.#flushOutbox()
     await this.#refillKeyPackages()
+    void this.#takeHistory()
   }
 
   /** One conversation at a time: MLS state must never be advanced by two tasks at once. */
@@ -625,6 +631,21 @@ export class WhisprClient {
     at: number,
   ) {
     const conversation = this.conversations.get(id)!
+    if (content.t === "history" || content.t === "moved") {
+      const mine =
+        conversation.detail.kind === "self" &&
+        senderId === this.me?.id &&
+        content.to === this.#identity!.deviceId
+      if (!mine) return this.#saveGroup(id, group)
+      if (content.t === "moved") {
+        await this.#saveGroup(id, group)
+        return this.#emit("history-moved", content)
+      }
+      // Noted down first, so closing the app halfway through doesn't lose a part.
+      const key = `history:${String(seq).padStart(12, "0")}`
+      await this.#saveGroup(id, group, { set: { [key]: content } })
+      return void this.#takeHistory()
+    }
     const result = await applyContent(
       {
         conversation,
@@ -885,7 +906,7 @@ export class WhisprClient {
   }
 
   /** Applies a change here first, then encrypts and sends it. */
-  async #submit(conversationId: string, content: Content) {
+  async #submit(conversationId: string, content: ChatContent) {
     const conversation = this.conversations.get(conversationId)
     if (!conversation || conversation.left) throw new Error("You're no longer in this conversation")
     const clientId = "id" in content ? content.id : crypto.randomUUID()
@@ -1002,7 +1023,7 @@ export class WhisprClient {
       ...(message.replyTo && { replyTo: message.replyTo }),
       ...(message.forwarded && { forwarded: true }),
     }
-    const content: Content = message.file
+    const content: ChatContent = message.file
       ? { t: "file", ...base, body: message.body, file: message.file }
       : { t: "text", ...base, body: message.body }
     await this.#setStatus(message.id, "sending")
@@ -1116,17 +1137,27 @@ export class WhisprClient {
     return sealBackup(JSON.stringify(backup))
   }
 
+  importBackup = async (file: string, key: string) =>
+    this.#merge(JSON.parse(await openBackup(file, key)) as Backup)
+
   /** Adds messages this device does not have. Nothing already here is overwritten. */
-  async importBackup(file: string, key: string): Promise<number> {
-    const backup = JSON.parse(await openBackup(file, key)) as Backup
+  async #merge(backup: Backup): Promise<number> {
+    const known = new Set((await this.#store.allMessages()).map((message) => message.id))
     const missing: LocalMessage[] = []
     for (const message of backup.messages) {
       if (message.expiresAt && message.expiresAt < Date.now()) continue
-      if (await this.#store.message(message.id)) continue
+      if (known.has(message.id)) continue
       const pending = message.status !== "sent"
       missing.push(pending ? { ...message, status: "failed" } : message)
+      if (message.expiresAt) {
+        this.#expiring.set(message.id, {
+          conversationId: message.conversationId,
+          at: message.expiresAt,
+        })
+      }
     }
     await this.#store.write({ messages: missing })
+    await this.#saveExpiring()
     for (const [id, settings] of Object.entries(backup.settings)) {
       const current = this.conversations.get(id)?.settings
       if (current && !current.name) await this.#update(id, { settings })
@@ -1135,6 +1166,117 @@ export class WhisprClient {
     this.#emit("conversations", undefined)
     return missing.length
   }
+
+  /** Sends the messages, settings and files on this device to another one of mine. */
+  async sendHistory(to: string, onProgress: Progress = () => undefined) {
+    const saved = [...this.conversations.values()].find(({ detail }) => detail.kind === "self")
+    const id = saved?.id ?? (await this.open({ kind: "self" }))
+    // The other device can only read what is sent after it joined.
+    await this.#lock(id, () => this.#reconcile(id))
+    const { detail } = this.conversations.get(id)!
+    if (!detail.devices.some((device) => device.id === to && device.live)) {
+      throw new Error("That device isn't ready yet. Keep Whispr open on it and try again.")
+    }
+    const send = async (data: Uint8Array, last: boolean, files?: History["files"]) => {
+      const { data: sealed, ...keys } = await encryptFile(data)
+      const part = { ...keys, blobId: await this.api.upload(sealed, id) }
+      const from = this.#identity!.deviceId
+      const content: Content = { t: "history", from, to, part, last, ...(files && { files }) }
+      await this.#queue(id, crypto.randomUUID(), content)
+    }
+
+    const keys = await this.#store.keys("file:")
+    let pack: Uint8Array[] = []
+    let files: [string, number][] = []
+    let size = 0
+    const sendPack = async () => {
+      if (files.length > 0) {
+        await send(new Uint8Array(await new Blob(pack as BlobPart[]).arrayBuffer()), false, files)
+      }
+      pack = []
+      files = []
+      size = 0
+    }
+    for (const [index, key] of keys.entries()) {
+      const data = await this.#store.get<Uint8Array>(key)
+      if (!data) continue
+      if (size + data.length > limits.attachmentBytes || files.length === HISTORY_FILES) {
+        await sendPack()
+      }
+      pack.push(data)
+      files.push([key.slice("file:".length), data.length])
+      size += data.length
+      onProgress((index + 1) / (keys.length + 1))
+    }
+    await sendPack()
+
+    const settings: Backup["settings"] = {}
+    for (const [key, conversation] of this.conversations) settings[key] = conversation.settings
+    const parts: string[][] = [[]]
+    let chars = 0
+    for (const message of await this.#store.allMessages()) {
+      const json = JSON.stringify(message)
+      if (chars + json.length > HISTORY_CHARS) {
+        parts.push([])
+        chars = 0
+      }
+      parts.at(-1)!.push(json)
+      chars += json.length + 1
+    }
+    for (const [index, messages] of parts.entries()) {
+      const json = `{"messages":[${messages.join()}],"settings":${JSON.stringify(index ? {} : settings)}}`
+      await send(new TextEncoder().encode(json), index === parts.length - 1)
+    }
+    onProgress(1)
+  }
+
+  /** Works through the parts another device sent, in the order they were sent. */
+  #takeHistory = () =>
+    this.#lock("history", async () => {
+      for (const key of (await this.#store.keys("history:")).sort()) {
+        const entry = await this.#store.get<History>(key)
+        if (!entry) continue
+        const { part, files, from, last } = entry
+        const so = (await this.#store.get<{ added: number; missing: number }>(
+          "history-so-far",
+        )) ?? {
+          added: 0,
+          missing: 0,
+        }
+        const set: Record<string, unknown> = {}
+        try {
+          const data = await decryptFile(await this.api.download(part.blobId), part.key, part.iv)
+          if (files) {
+            let offset = 0
+            for (const [id, length] of files) {
+              set[`file:${id}`] = data.slice(offset, (offset += length))
+            }
+          } else {
+            so.added += await this.#merge(JSON.parse(new TextDecoder().decode(data)) as Backup)
+          }
+        } catch (error) {
+          // It stays on the list, and the next time we're online it is tried again.
+          if (
+            error instanceof NetworkError ||
+            (error instanceof ApiError && error.status !== 404)
+          ) {
+            return
+          }
+          so.missing++
+        }
+        await this.#store.write({
+          set: { ...set, ...(!last && { "history-so-far": so }) },
+          delete: [key, ...(last ? ["history-so-far"] : [])],
+        })
+        await this.api.deleteBlob(part.blobId).catch(() => undefined)
+        if (!last) continue
+        const saved = [...this.conversations.values()].find(({ detail }) => detail.kind === "self")
+        if (saved) {
+          await this.#queue(saved.id, crypto.randomUUID(), { t: "moved", to: from, ...so })
+        }
+        this.#emit("history-arrived", so)
+      }
+    }).catch((error: unknown) => this.#problem(error))
 
   // ---- upkeep ----
 

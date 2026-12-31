@@ -1,10 +1,11 @@
-import type { Me } from "@whispr/protocol"
-import { WhisprClient, type Conversation, type LocalMessage } from "@whispr/sdk"
+import { SESSION_HEADER, type Me } from "@whispr/protocol"
+import { WhisprClient, type Conversation, type LocalMessage, type Transport } from "@whispr/sdk"
 import { QueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { create } from "zustand"
 import { titleOf } from "./format.ts"
 import { IdbStore } from "./idb-store.ts"
+import { isApp, SERVER } from "./platform.ts"
 import { usePreferences } from "./preferences.ts"
 
 export interface Toast {
@@ -81,7 +82,10 @@ function refreshConversations() {
   }, 16)
 }
 
-function notify(conversation: Conversation, message: LocalMessage) {
+const openConversation = (id: string) =>
+  window.dispatchEvent(new CustomEvent("whispr:open", { detail: id }))
+
+async function notify(conversation: Conversation, message: LocalMessage) {
   const { notifications, notificationPreview } = usePreferences.getState()
   if (!notifications || conversation.settings.muted || document.hasFocus()) return
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return
@@ -89,10 +93,14 @@ function notify(conversation: Conversation, message: LocalMessage) {
   const body = notificationPreview
     ? message.body || (message.file?.voice ? "Voice message" : (message.file?.name ?? ""))
     : "New message"
+  if (isApp) {
+    const { sendNotification } = await import("@tauri-apps/plugin-notification")
+    return sendNotification({ title, body, extra: { conversation: conversation.id } })
+  }
   const shown = new Notification(title, { body, tag: conversation.id, icon: "/icon-192.png" })
   shown.onclick = () => {
     window.focus()
-    window.dispatchEvent(new CustomEvent("whispr:open", { detail: conversation.id }))
+    openConversation(conversation.id)
     shown.close()
   }
 }
@@ -141,7 +149,16 @@ function connectEvents() {
       const { [message.senderId]: _done, ...rest } = typing[conversation.id] ?? {}
       return { typing: { ...typing, [conversation.id]: rest } }
     })
-    notify(conversation, message)
+    void attempt(() => notify(conversation, message))
+    // The server deletes files after 30 days, so an app that keeps everything fetches them now.
+    const mine = conversation.detail.members.find((member) => member.user.id === client.me?.id)
+    if (isApp && message.file && mine?.state !== "request") {
+      void client.openFile(message.file).catch(() => undefined)
+    }
+  })
+  client.on("history-arrived", ({ added, missing }) => {
+    toast(added === 1 ? "1 message moved here" : `${added} messages moved here`)
+    if (missing) toast("Some of it didn't arrive. Move it again from your browser.", "error")
   })
   window.addEventListener("online", () => client.reconnect())
   document.addEventListener("visibilitychange", () => {
@@ -155,6 +172,43 @@ export function enterApp() {
   client.start()
 }
 
+/** An app is another origin, where the server's cookie doesn't reach, so it keeps its session here. */
+async function nativeClient() {
+  const [{ NativeStore }, { invoke }, { onAction }] = await Promise.all([
+    import("./native-store.ts"),
+    import("@tauri-apps/api/core"),
+    import("@tauri-apps/plugin-notification"),
+  ])
+  const store = await NativeStore.open()
+  let session = await store.get<string>("session")
+  void onAction(({ notification }) => {
+    void invoke("show_window")
+    const id = notification?.extra?.conversation
+    if (typeof id === "string") openConversation(id)
+  })
+  const transport: Transport = {
+    url: SERVER,
+    headers: (): Record<string, string> => (session ? { authorization: `Bearer ${session}` } : {}),
+    fetch: async (input, init) => {
+      const response = await fetch(input, init)
+      const fresh = response.headers.get(SESSION_HEADER)
+      if (fresh) await store.write({ set: { session: (session = fresh) } })
+      return response
+    },
+    openSocket: (url) => new WebSocket(url, ["whispr", session ?? "none"]),
+  }
+  return new WhisprClient(transport, store)
+}
+const browserClient = async () =>
+  new WhisprClient(
+    {
+      url: SERVER,
+      fetch: (input, init) => fetch(input, init),
+      openSocket: (url) => new WebSocket(url),
+    },
+    await IdbStore.open(),
+  )
+
 const supported = () => "locks" in navigator && "indexedDB" in window && crypto.subtle !== undefined
 
 /**
@@ -166,15 +220,7 @@ export function boot(steal = false) {
   navigator.locks
     .request("whispr-client", steal ? { steal: true } : { ifAvailable: true }, async (lock) => {
       if (!lock) return useApp.setState({ phase: "elsewhere" })
-      const store = await IdbStore.open()
-      client = new WhisprClient(
-        {
-          url: location.origin,
-          fetch: (input, init) => fetch(input, init),
-          openSocket: (url) => new WebSocket(url),
-        },
-        store,
-      )
+      client = await (isApp ? nativeClient() : browserClient())
       connectEvents()
       if (await client.restore()) enterApp()
       else useApp.setState({ phase: "signed-out" })

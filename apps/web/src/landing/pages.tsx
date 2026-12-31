@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
+import { Download } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
-import { Button } from "../ui/kit.tsx"
+import { installerUrl, useApps } from "../lib/apps.ts"
+import { fileSize } from "../lib/format.ts"
+import { appFor } from "../lib/platform.ts"
+import { Button, ErrorNote, Spinner } from "../ui/kit.tsx"
 import { linkButton, SOURCE } from "./layout.tsx"
 
 const Page = ({
@@ -66,6 +70,10 @@ const Features = () => (
         ],
         ["Search", "Runs on your device, because the server has nothing it could search."],
         ["Encrypted backups", "A file and a key, both kept by you."],
+        [
+          "A Windows app",
+          "It keeps your messages in a file of its own, and takes over the ones in your browser.",
+        ],
         ["Works offline", "Read and write without a connection. It sends when you're back."],
       ]}
     />
@@ -73,7 +81,7 @@ const Features = () => (
     <ul>
       <li>Voice and video calls</li>
       <li>Public channels, which would not be end-to-end encrypted and would say so</li>
-      <li>Desktop and mobile apps outside the browser</li>
+      <li>Android, iPhone, Mac and Linux apps</li>
       <li>Passkeys, scheduled messages, stickers and GIF search</li>
       <li>Languages other than English</li>
     </ul>
@@ -99,7 +107,10 @@ const Security = () => (
           "Attachments",
           "AES-256-GCM with a fresh key per file. The key travels inside the encrypted message.",
         ],
-        ["On your device", "Sealed with a browser key that scripts can use but can't export"],
+        [
+          "On your device",
+          "In a browser, sealed with a key that scripts can use but can't export. In the Windows app, with a key that Windows protects for your account.",
+        ],
         ["Passwords", "Argon2id, on the server"],
       ]}
     />
@@ -213,31 +224,107 @@ const Privacy = () => (
   </Page>
 )
 
-const Downloads = () => (
-  <Page title="Get Whispr" intro="It runs in your browser. There's nothing to download yet.">
-    <p className="!mt-6">
-      <a href="/app/" className={`${linkButton.primary} !no-underline`}>
-        Open Whispr
-      </a>
-    </p>
-    <h2>Keep it on your home screen</h2>
-    <ul>
-      <li>Android: open the browser menu and choose Install app or Add to home screen.</li>
-      <li>iPhone and iPad: tap Share, then Add to Home Screen.</li>
-      <li>Chrome or Edge on a computer: use the install button in the address bar.</li>
-    </ul>
-    <h2>Desktop and mobile apps</h2>
-    <p>
-      Planned, and not available. If you find one offered somewhere, it isn't ours. When they exist,
-      they will be linked here and in the <a href={SOURCE}>source repository</a>.
-    </p>
-    <h2>Your own server</h2>
-    <p>
-      Whispr is one service, a Postgres database and a folder for files. The{" "}
-      <a href={`${SOURCE}/blob/main/DEPLOYMENT.md`}>deployment guide</a> covers it.
-    </p>
-  </Page>
-)
+const APPS = [
+  {
+    kind: "windows",
+    name: "Windows",
+    needs: "Windows 10 or 11",
+    install:
+      "Open the file and follow the steps. Windows may say it doesn't know the publisher, because the installer isn't signed. Choose More info, then Run anyway.",
+    after:
+      "Closing the window keeps Whispr in the tray, so messages keep arriving. Quit it from there.",
+  },
+  {
+    kind: "android",
+    name: "Android",
+    needs: "Android 8 or newer",
+    install:
+      "Open the file on your phone. Android asks whether your browser may install apps. Allow it, install Whispr, and switch it off again if you like.",
+    after:
+      "Messages arrive while Whispr is open. It has no push service, so it can't wake up on its own.",
+  },
+] as const
+
+const Downloads = () => {
+  const { data, isPending, isError, refetch } = useApps()
+  const offered = APPS.filter(({ kind }) => data?.[kind]).toSorted(
+    (a, b) => Number(b.kind === appFor) - Number(a.kind === appFor),
+  )
+  return (
+    <Page
+      title="Get Whispr"
+      intro="The apps keep your messages in a file of their own, where no browser can clear them."
+    >
+      {isPending && <Spinner label="Looking for the newest version" />}
+      {isError && (
+        <ErrorNote retry={() => void refetch()}>Can't reach the list of downloads.</ErrorNote>
+      )}
+      {data !== undefined && offered.length === 0 && (
+        <p>
+          This server doesn't offer the apps. You can{" "}
+          <a href={`${SOURCE}/blob/main/apps/native/README.md`}>build them yourself</a>, or use
+          Whispr in your browser.
+        </p>
+      )}
+      <div className="divide-y [&_h2]:!mt-0">
+        {offered.map(({ kind, name, needs, install, after }) => {
+          const installer = data![kind]!
+          return (
+            <section key={kind} className="py-8">
+              <h2>{name}</h2>
+              <p className="text-muted">
+                Version {data!.version}, {fileSize(installer.size)}, for {needs}.
+              </p>
+              <a
+                href={installerUrl(installer)}
+                download
+                className={`${linkButton[kind === offered[0]?.kind ? "primary" : "secondary"]} mt-2 gap-2 !no-underline`}
+              >
+                <Download className="size-5" aria-hidden="true" /> Download for {name}
+              </a>
+              <p>{install}</p>
+              <p>{after}</p>
+              <details className="text-sm text-muted">
+                <summary className="w-fit py-3">Check the file</summary>
+                <p className="!mt-0">
+                  Its SHA-256 should be{" "}
+                  <code className="font-mono text-xs break-all">{installer.sha256}</code>
+                </p>
+              </details>
+            </section>
+          )
+        })}
+      </div>
+      {offered.length > 0 && (
+        <>
+          <h2>Bring your messages along</h2>
+          <ol className="list-decimal pl-5">
+            <li>Install the app and sign in with your username and password.</li>
+            <li>
+              In the browser you've been using, open Settings, then Data and storage, and choose
+              Move to an app.
+            </li>
+            <li>Check that both show the same code, then confirm.</li>
+          </ol>
+          <p>
+            Messages, files and settings go across end-to-end encrypted. The server passes them on
+            and can't read them. After that, you can sign out of the browser.
+          </p>
+        </>
+      )}
+      <h2>In your browser</h2>
+      <p>
+        <a href="/app/">Open Whispr</a> without installing anything. On an iPhone or iPad, tap
+        Share, then Add to Home Screen.
+      </p>
+      <h2>Your own server</h2>
+      <p>
+        Whispr is one service, a Postgres database and a folder for files. The{" "}
+        <a href={`${SOURCE}/blob/main/DEPLOYMENT.md`}>deployment guide</a> covers it.
+      </p>
+    </Page>
+  )
+}
 
 const Docs = () => (
   <Page title="Documentation" intro="It lives next to the code, so it changes when the code does.">

@@ -7,6 +7,9 @@ import type {
   Notice,
 } from "./types.ts"
 
+/** What people send each other. The rest is between my own devices. */
+export type ChatContent = Exclude<Content, { t: "history" | "moved" }>
+
 export interface Incoming {
   conversation: Conversation
   /** Proven by the MLS signature, never taken from the server. */
@@ -45,7 +48,7 @@ export const notice = (
  */
 export async function applyContent(
   incoming: Incoming,
-  content: Content,
+  content: ChatContent,
   find: (id: string) => Promise<LocalMessage | undefined>,
 ): Promise<{ changed: LocalMessage[]; settings?: ConversationSettings }> {
   const { conversation, senderId, at, seq, order, status } = incoming

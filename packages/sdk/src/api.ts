@@ -24,6 +24,8 @@ import type {
 export interface Transport {
   /** Origin of the server, without a trailing slash. */
   url: string
+  /** Sent with every request. */
+  headers?: () => Record<string, string>
   fetch: typeof fetch
   openSocket: (url: string) => WebSocket
 }
@@ -56,8 +58,13 @@ export class Api {
   async #request(method: string, path: string, init: RequestInit = {}): Promise<Response> {
     let response: Response
     try {
-      const { fetch: send, url } = this.#transport
-      response = await send(`${url}/api/v1${path}`, { ...init, method, credentials: "same-origin" })
+      const { fetch: send, url, headers } = this.#transport
+      response = await send(`${url}/api/v1${path}`, {
+        ...init,
+        headers: { ...headers?.(), ...(init.headers as Record<string, string>) },
+        method,
+        credentials: "same-origin",
+      })
     } catch (error) {
       if ((error as Error).name === "AbortError") throw error
       throw new NetworkError()
@@ -196,7 +203,8 @@ export class Api {
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest()
       request.open("POST", `${this.#transport.url}/api/v1${path}`)
-      request.setRequestHeader("content-type", "application/octet-stream")
+      const headers = { ...this.#transport.headers?.(), "content-type": "application/octet-stream" }
+      for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value)
       request.responseType = "json"
       request.upload.onprogress = (event) => onProgress(event.loaded / data.length)
       request.onerror = () => reject(new NetworkError())
@@ -231,6 +239,8 @@ export class Api {
     }
     return new Uint8Array(await new Blob(chunks).arrayBuffer())
   }
+
+  deleteBlob = (id: string) => this.#json("DELETE", `/blobs/${id}`)
 
   socketUrl = () => `${this.#transport.url.replace(/^http/, "ws")}/api/v1/ws`
   openSocket = () => this.#transport.openSocket(this.socketUrl())

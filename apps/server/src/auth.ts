@@ -1,4 +1,5 @@
 import { schema } from "@whispr/database"
+import { APP_ORIGIN, SESSION_HEADER } from "@whispr/protocol"
 import { and, eq, gt, isNull } from "drizzle-orm"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import type { Auth, Context } from "./context.ts"
@@ -9,6 +10,8 @@ const { devices, sessions, users } = schema
 export const COOKIE = "__Host-whispr"
 const SESSION_DAYS = 60
 const sessionEnd = () => new Date(Date.now() + SESSION_DAYS * 86_400_000)
+/** Our installed apps sign in with a token they keep themselves. Browsers only ever get the cookie. */
+export const fromApp = (request: FastifyRequest) => request.headers.origin === APP_ORIGIN
 const cookieOptions = { path: "/", httpOnly: true, secure: true, sameSite: "strict" } as const
 
 export async function startSession(
@@ -18,12 +21,17 @@ export async function startSession(
 ): Promise<void> {
   const token = newToken()
   await db.insert(sessions).values({ tokenHash: sha256(token), deviceId, expiresAt: sessionEnd() })
+  if (fromApp(reply.request)) return void reply.header(SESSION_HEADER, token)
   void reply.setCookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400 })
 }
 export const clearSession = (reply: FastifyReply) => reply.clearCookie(COOKIE, cookieOptions)
 
 export async function authenticate(ctx: Context, request: FastifyRequest): Promise<Auth | null> {
-  const token = request.cookies[COOKIE]
+  // A socket can't send its own headers, so there the token comes second in its protocol list.
+  const token = fromApp(request)
+    ? (request.headers.authorization?.replace(/^Bearer /, "") ??
+      request.headers["sec-websocket-protocol"]?.split(",")[1]?.trim())
+    : request.cookies[COOKIE]
   if (!token) return null
   const tokenHash = sha256(token)
   const [row] = await ctx.db

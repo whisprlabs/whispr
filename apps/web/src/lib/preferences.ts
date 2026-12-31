@@ -17,6 +17,8 @@ export interface Preferences {
   notifications: boolean
   notificationPreview: boolean
   listWidth: number
+  /** Suggest the installed app, until somebody says no. */
+  suggestApp: boolean
 }
 
 /** Stored on this device only. None of this is anyone else's business. */
@@ -38,6 +40,7 @@ export const usePreferences = create<
       notifications: false,
       notificationPreview: false,
       listWidth: 320,
+      suggestApp: true,
       set,
     }),
     { name: "whispr-preferences" },

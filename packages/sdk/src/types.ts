@@ -66,6 +66,10 @@ export type ClientEventMap = {
   contacts: undefined
   official: undefined
   connection: "connecting" | "online" | "offline"
+  /** Another of my devices sent its history here. */
+  "history-arrived": { added: number; missing: number }
+  /** The device I sent my history to has it. */
+  "history-moved": { added: number; missing: number }
   "signed-out": undefined
   problem: string
 }

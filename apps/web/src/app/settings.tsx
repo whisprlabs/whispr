@@ -15,10 +15,10 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { attempt, client, messageOf, toast } from "../lib/client.ts"
-import { useFingerprint } from "../lib/fingerprint.ts"
 import { exact, fileSize } from "../lib/format.ts"
 import { download, squareAvatar } from "../lib/media.ts"
 import { chat, messages, you } from "../lib/example.ts"
+import { isApp, site } from "../lib/platform.ts"
 import { usePreferences, type Preferences } from "../lib/preferences.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Badges } from "../ui/badges.tsx"
@@ -39,6 +39,7 @@ import { PasswordDialog } from "../ui/password-dialog.tsx"
 import { CodeList } from "./auth.tsx"
 import { Confirm } from "./info.tsx"
 import { MessageRow } from "./message.tsx"
+import { MOVE, MoveDialog, Print } from "./move.tsx"
 
 const SECTIONS = [
   ["profile", "Profile", UserRound, Profile],
@@ -467,11 +468,6 @@ function Devices() {
     </>
   )
 }
-function Print({ signatureKey }: { signatureKey: string }) {
-  const print = useFingerprint(signatureKey)
-  return <p className="mt-2 font-mono text-xs">{print}</p>
-}
-
 function Notifications() {
   const { notifications, notificationPreview, set } = usePreferences()
   const [blocked, setBlocked] = useState(
@@ -484,7 +480,9 @@ function Notifications() {
         hint={
           blocked
             ? "Your browser is blocking notifications for this site. Allow them there first."
-            : "Only while Whispr is open in a tab. Nothing goes through a push service."
+            : isApp
+              ? "Only while Whispr is running. Nothing goes through a push service."
+              : "Only while Whispr is open in a tab. Nothing goes through a push service."
         }
         disabled={blocked}
         checked={notifications && !blocked}
@@ -579,8 +577,15 @@ function Data() {
   const [backupKey, setBackupKey] = useState<string | null>(null)
   const [file, setFile] = useState<{ name: string; text: string } | null>(null)
   const [error, setError] = useState<string>()
+  const [moving, setMoving] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
+    if (isApp) {
+      void import("@tauri-apps/api/core")
+        .then(({ invoke }) => invoke<number>("store_size"))
+        .then(setUsed)
+      return
+    }
     void navigator.storage.estimate().then(({ usage }) => setUsed(usage))
     void navigator.storage.persisted().then(setPersisted)
   }, [])
@@ -588,7 +593,11 @@ function Data() {
     <>
       <Block
         title="On this device"
-        description="Messages and files live here, encrypted. The server deletes its copies after delivery, or after 30 days at most."
+        description={
+          isApp
+            ? "Messages and files live in one encrypted file that belongs to Whispr. They stay until you delete them or sign out."
+            : "Messages and files live here, encrypted. The server deletes its copies after delivery, or after 30 days at most."
+        }
       >
         <p className="text-sm">{used === undefined ? "Measuring" : `${fileSize(used)} used`}</p>
         {persisted === false && (
@@ -609,6 +618,13 @@ function Data() {
         )}
       </Block>
       <Block
+        title={MOVE}
+        description="Sends the messages, files and settings on this device to another one of yours, encrypted all the way."
+      >
+        <Button onClick={() => setMoving(true)}>{MOVE}</Button>
+        {moving && <MoveDialog onClose={() => setMoving(false)} />}
+      </Block>
+      <Block
         title="Export a backup"
         description="Saves message text and settings to an encrypted file. Attachments aren't included. The key is shown once and isn't stored anywhere."
       >
@@ -616,7 +632,7 @@ function Data() {
           onClick={() =>
             void attempt(async () => {
               const backup = await client.exportBackup()
-              download(
+              void download(
                 URL.createObjectURL(new Blob([backup.file], { type: "application/json" })),
                 `whispr-backup-${new Date().toISOString().slice(0, 10)}.json`,
               )
@@ -757,7 +773,7 @@ function About() {
         ].map(([href, label]) => (
           <li key={href}>
             <a
-              href={href}
+              {...site(href!)}
               className="inline-flex min-h-11 items-center underline underline-offset-4"
             >
               {label}

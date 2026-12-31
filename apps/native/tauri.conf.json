@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Whispr",
+  "identifier": "org.whisprlabs.whispr",
+  "build": { "frontendDist": "../web/dist-app" },
+  "app": {
+    "windows": [
+      {
+        "title": "Whispr",
+        "url": "app/",
+        "width": 1180,
+        "height": 780,
+        "minWidth": 380,
+        "minHeight": 520,
+        "backgroundColor": "#09090b",
+        "useHttpsScheme": true,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+      }
+    ],
+    "security": { "csp": "default-src 'none'" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "Whispr Labs",
+    "homepage": "https://github.com/whisprlabs/whispr",
+    "license": "AGPL-3.0-only",
+    "category": "SocialNetworking",
+    "shortDescription": "Private messaging, on your own device",
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}
