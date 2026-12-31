@@ -43,11 +43,11 @@ It still learns who talks to whom, when, and roughly how much. We list [every fi
 - Message requests, blocking, reports, detailed privacy settings
 - Verified and staff badges, and an admin page that can handle an account but not read its chats
 - Offline reading and writing, encrypted backups
-- A Windows app that keeps your messages for good, and takes over the ones in your browser
+- A Windows app and an Android app that keep your messages for good, and take over the ones in your browser
 - Any accent colour, seven fonts, five emoji styles, bubble and corner styles, in dark, black or light
 - Keyboard control, phone layout, and a switch that turns all motion off
 
-**Not yet:** voice and video calls, public channels, push notifications, apps for Android, iPhone, Mac and Linux, passkeys, more languages. [PROGRESS.md](PROGRESS.md) keeps the honest list.
+**Not yet:** voice and video calls, public channels, push notifications, apps for iPhone, Mac and Linux, passkeys, more languages. [PROGRESS.md](PROGRESS.md) keeps the honest list.
 
 <br clear="right" />
 
@@ -79,7 +79,7 @@ Conversations use [Messaging Layer Security](https://www.rfc-editor.org/rfc/rfc9
 | Folder              | What's in it                                                           |
 | ------------------- | ---------------------------------------------------------------------- |
 | `apps/web`          | The app, the public site and the admin page. React, Tailwind, Vite     |
-| `apps/native`       | The Windows app. Rust, Tauri, SQLite                                   |
+| `apps/native`       | The Windows and Android apps. Rust, Tauri, SQLite                      |
 | `apps/server`       | API, WebSocket gateway and cleanup worker. Fastify, Postgres           |
 | `packages/crypto`   | MLS, file encryption, safety numbers                                   |
 | `packages/sdk`      | The client without a screen: sync, storage, retries. Write your own UI |

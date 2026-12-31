@@ -53,15 +53,8 @@ android {
         }
         getByName("release") {
             signingConfig = signingConfigs.findByName("release")
-            optimization {
-               enable = true
-            }
-            proguardFiles(
-                *fileTree(".") {
-                  include("**/*.pro")
-                  exclude("build/**")
-                }.files.toTypedArray()
-            )
+            // Unshrunk, so it runs the same code as the debug build the tests use.
+            isMinifyEnabled = false
         }
     }
     compileOptions {

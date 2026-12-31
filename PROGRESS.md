@@ -15,7 +15,7 @@ Last updated 31 December 2026. **Whispr is experimental. No independent security
 | Safety        | Message requests, blocking, reports with chosen messages, badges, admin page with an account panel, one-way staff messages and an audit log                 |
 | On the device | Sealed storage, search, saved messages, archive, encrypted backups, offline outbox                                                                          |
 | Interface     | Dark, black and light themes, accents, fonts, emoji styles, phone layout, keyboard use, screen reader labels                                                |
-| Apps          | Windows app with its own message store, tray and update notice. History moves from a browser in one step                                                    |
+| Apps          | Windows and Android apps with their own message store and update notice. The Windows one stays in the tray. History moves from a browser in one step        |
 | Operations    | Docker Compose, health checks, hourly cleanup, optional Redis                                                                                               |
 
 ## Not built
@@ -26,7 +26,6 @@ Nothing in the app pretends these exist.
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Voice and video calls, screen sharing                       | WebRTC and key export from MLS, plus a TURN server to run                        |
 | Public channels and discovery                               | Needs separate, unencrypted storage and moderation                               |
-| Android app                                                 | Shares the Windows app's code. Not built or tested yet                           |
 | Apps for iPhone, Mac and Linux                              | The code should mostly carry over. Needs those systems to build and test on      |
 | Passkeys                                                    | Not started                                                                      |
 | Notifications while the app is closed                       | Web Push goes through Google, Apple or Mozilla, so it needs careful design       |
@@ -45,6 +44,7 @@ Nothing in the app pretends these exist.
 - `ts-mls`, the MLS library, has not been audited either.
 - First contact is trust on first use. A server could lie about a key until people compare safety numbers.
 - One tab at a time per browser.
+- The Android app only receives messages while it's open. Its message key relies on Android keeping apps apart, so root access can read it.
 - The Windows installer isn't signed, so Windows warns about it. Certificates cost money.
 - With several gateway processes, someone connected to two of them can briefly show as offline, and each process counts rate limits on its own.
 - The shared media list reads the whole conversation, which gets slow with very long histories.

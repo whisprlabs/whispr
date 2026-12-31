@@ -71,8 +71,8 @@ const Features = () => (
         ["Search", "Runs on your device, because the server has nothing it could search."],
         ["Encrypted backups", "A file and a key, both kept by you."],
         [
-          "A Windows app",
-          "It keeps your messages in a file of its own, and takes over the ones in your browser.",
+          "Windows and Android apps",
+          "They keep your messages in a file of their own, and take over the ones in your browser.",
         ],
         ["Works offline", "Read and write without a connection. It sends when you're back."],
       ]}
@@ -81,7 +81,8 @@ const Features = () => (
     <ul>
       <li>Voice and video calls</li>
       <li>Public channels, which would not be end-to-end encrypted and would say so</li>
-      <li>Android, iPhone, Mac and Linux apps</li>
+      <li>iPhone, Mac and Linux apps</li>
+      <li>Push notifications while the Android app is closed</li>
       <li>Passkeys, scheduled messages, stickers and GIF search</li>
       <li>Languages other than English</li>
     </ul>
@@ -239,7 +240,7 @@ const APPS = [
     name: "Android",
     needs: "Android 8 or newer",
     install:
-      "Open the file on your phone. Android asks whether your browser may install apps. Allow it, install Whispr, and switch it off again if you like.",
+      "Open the file on your phone. Android asks whether your browser may install apps. Allow it, install Whispr, and switch it off again if you like. If the app looks broken or stays blank, update Android System WebView in the Play Store.",
     after:
       "Messages arrive while Whispr is open. It has no push service, so it can't wake up on its own.",
   },
