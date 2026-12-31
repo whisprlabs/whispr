@@ -245,6 +245,28 @@ describe("people", () => {
     expect(await b.client.api.contacts()).toEqual([])
   })
 
+  it("tells contacts at once when somebody hides, unfriends or blocks", async () => {
+    const watcher = await browser().register("watcher")
+    const hide = async (name: string, act: (other: Browser) => Promise<unknown>) => {
+      const other = await browser().register(name)
+      await befriend(watcher, other)
+      const online = async () =>
+        (await watcher.client.api.contacts()).some((c) => c.user.id === other.id && c.online)
+      expect(await online()).toBe(true)
+      let told = false
+      const off = watcher.client.on("contacts", () => (told = true))
+      await act(other)
+      await until(() => told, `${name} to look offline`, 3000)
+      off()
+      expect(await online()).toBe(false)
+    }
+    await hide("hider", ({ client }) =>
+      client.updateMe({ privacy: { ...client.me!.privacy, presence: "nobody" } }),
+    )
+    await hide("unfriender", ({ client }) => client.api.removeContact(watcher.id))
+    await hide("goodbye", ({ client }) => client.api.block(watcher.id))
+  })
+
   it("honours discovery, profile and message settings", async () => {
     const shy = await browser().register("shy")
     const { privacy } = shy.client.me!

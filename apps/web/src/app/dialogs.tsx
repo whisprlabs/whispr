@@ -15,8 +15,8 @@ export const useContacts = () =>
     queryKey: ["contacts"],
     queryFn: async () => {
       const contacts = await client.api.contacts()
-      const online = Object.fromEntries(contacts.map((c) => [c.user.id, c.online]))
-      useApp.setState((state) => ({ online: { ...state.online, ...online } }))
+      // Replaced, not merged: someone who is no longer a contact must not stay online.
+      useApp.setState({ online: Object.fromEntries(contacts.map((c) => [c.user.id, c.online])) })
       return contacts
     },
   })

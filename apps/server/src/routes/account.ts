@@ -25,7 +25,7 @@ import { conversationAudience, privacyOf, publicUser } from "../people.ts"
 import { hashPassword, hashRecoveryCode, newRecoveryCode, verifyPassword } from "../secrets.ts"
 import { leaveConversation } from "./conversations.ts"
 
-const { blobs, devices, keyPackages, members, recoveryCodes, sessions, users } = schema
+const { blobs, contacts, devices, keyPackages, members, recoveryCodes, sessions, users } = schema
 const badLogin = () => new HttpError(401, "unauthorized", "Wrong username or password")
 const usernameTaken = () => new HttpError(409, "username_taken", "That username is taken")
 
@@ -237,6 +237,17 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
         throw error
       }
       await rosterChanged(auth.userId)
+      if (body.privacy) {
+        const rows = await db
+          .select({ id: contacts.contactId })
+          .from(contacts)
+          .where(eq(contacts.userId, auth.userId))
+        // They load presence again, so hiding it takes effect at once.
+        state.publish(
+          rows.map((row) => row.id),
+          { t: "contacts" },
+        )
+      }
     }
     return loadMe(auth.userId, auth.deviceId)
   })

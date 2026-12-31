@@ -48,7 +48,8 @@ export function peopleRoutes(app: FastifyInstance, ctx: Context) {
     const { userId } = approved(request)
     const { id } = idParams.parse(request.params)
     await db.delete(contacts).where(and(eq(contacts.userId, userId), eq(contacts.contactId, id)))
-    state.publish([userId], { t: "contacts" })
+    // The other side loses sight of this person's presence.
+    state.publish([userId, id], { t: "contacts" })
     return { ok: true }
   })
 
