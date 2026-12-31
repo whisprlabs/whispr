@@ -7,7 +7,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { _android, chromium, expect, test, type AndroidDevice, type Page } from "@playwright/test"
+import { chromium, expect, test, type Page } from "@playwright/test"
 import { PASSWORD, connect, said, signUp, watch, write } from "./helpers.ts"
 
 const file = process.env.WHISPR_APP
@@ -74,31 +74,36 @@ function phone(): Device {
 }
 const device = android ? phone() : windows()
 
-let phoneLink: AndroidDevice | undefined
-
-async function phonePage(): Promise<Page> {
-  await phoneLink?.close()
-  phoneLink = (await _android.devices())[0]
-  const view = await phoneLink!.webView({ pkg: "org.whisprlabs.whispr" }, { timeout: 40_000 })
-  return view.page()
-}
-async function windowsPage(): Promise<Page> {
+async function launch(problems: string[]): Promise<Page> {
+  device.start()
   let page: Page | undefined
   await expect(async () => {
-    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)
+    if (android) {
+      const pid = spawnSync("adb", ["shell", "pidof", "org.whisprlabs.whispr"]).stdout
+      const socket = `localabstract:webview_devtools_remote_${pid.toString().trim()}`
+      spawnSync("adb", ["forward", `tcp:${PORT}`, socket])
+    }
+    // Phones refuse the settings Playwright normally starts with.
+    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, {
+      noDefaults: android,
+      timeout: 15_000,
+    })
     page = browser
       .contexts()[0]!
       .pages()
       .find((p) => p.url().startsWith("https://tauri.localhost"))
     expect(page).toBeDefined()
-  }).toPass({ timeout: 20_000 })
+  }).toPass({ timeout: 45_000 })
+  watch(page!, problems)
   return page!
 }
-async function launch(problems: string[]): Promise<Page> {
-  device.start()
-  const page = await (android ? phonePage() : windowsPage())
-  watch(page, problems)
-  return page
+
+/** What the phone really shows, bars and keyboard included. */
+function screen(name: string) {
+  const options = { maxBuffer: 1e8 }
+  mkdirSync("test-results", { recursive: true })
+  const picture = spawnSync("adb", ["exec-out", "screencap", "-p"], options).stdout
+  writeFileSync(`test-results/android-${name}.png`, picture)
 }
 
 // A recording can't be saved for an app that gets killed halfway.
@@ -108,13 +113,17 @@ test.describe(`the ${system} app`, () => {
   test.skip(!file || !existsSync(file), "WHISPR_APP isn't set")
   test.beforeAll(device.install)
   test.afterAll(async () => {
-    await phoneLink?.close()
+    if (android) {
+      screen("end")
+      const log = spawnSync("adb", ["logcat", "-d", "-t", "3000"], { maxBuffer: 1e8 }).stdout
+      writeFileSync("test-results/android-log.txt", log)
+    }
     await device.kill()
     device.remove()
   })
 
   test("takes over from the browser and keeps everything after a restart", async ({ browser }) => {
-    test.setTimeout(android ? 300_000 : 120_000)
+    test.setTimeout(android ? 240_000 : 120_000)
     const problems: string[] = []
     const ann = await signUp(browser, "Ann")
     const ben = await signUp(browser, "Ben")
@@ -169,12 +178,6 @@ test.describe(`the ${system} app`, () => {
       await expect(said(app, text)).toBeVisible()
     }
     if (android) {
-      // What the phone really shows, bars and keyboard included.
-      const screen = (name: string) => {
-        const picture = spawnSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1e8 }).stdout
-        mkdirSync("test-results", { recursive: true })
-        writeFileSync(`test-results/android-${name}.png`, picture)
-      }
       screen("chat")
       await app.getByRole("textbox", { name: "Message", exact: true }).click()
       await app.waitForTimeout(1500)

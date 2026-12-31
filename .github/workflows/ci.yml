@@ -83,6 +83,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The Rust code embeds these files, so they have to exist.
       - run: pnpm --filter @whispr/web exec vite build --mode app
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/native, cache-on-failure: true }
       - run: cargo test --locked
         working-directory: apps/native
 
@@ -100,6 +102,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/native, cache-on-failure: true }
       - run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" pnpm --filter @whispr/native app android --debug
         env: { WHISPR_SERVER: "http://localhost:4610" }
       - run: |
