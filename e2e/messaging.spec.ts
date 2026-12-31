@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { PASSWORD, connect, said, signUp, watch, write } from "./helpers.ts"
+import { PASSWORD, connect, said, signUp, watch, write, shownCode } from "./helpers.ts"
 
 const problems: string[] = []
 test.afterEach(() => expect(problems.splice(0)).toEqual([]))
@@ -224,7 +224,7 @@ test("search, saved messages and backup", async ({ browser }) => {
   const { readFile } = await import("node:fs/promises")
   const saved = await readFile(file)
   expect(saved.includes("fridge")).toBe(false)
-  const key = (await mika.page.getByRole("dialog").locator("output").textContent())!.trim()
+  const key = await shownCode(mika.page.getByRole("dialog"))
   await mika.page.keyboard.press("Escape")
   await mika.page
     .getByLabel("Backup file")

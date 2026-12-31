@@ -1,4 +1,10 @@
-import { expect, type Browser, type BrowserContextOptions, type Page } from "@playwright/test"
+import {
+  expect,
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from "@playwright/test"
 
 export const PASSWORD = "correct horse battery"
 let count = 0
@@ -37,6 +43,13 @@ export async function signUp(
   await page.getByRole("button", { name: "I've saved them" }).click()
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible()
   return { page, username, name }
+}
+
+/** A code is worked out just after its box appears, so reading at once can find it empty. */
+export async function shownCode(where: Page | Locator) {
+  const output = where.locator("output")
+  await expect(output).toHaveText(/\S/)
+  return (await output.textContent())!.trim()
 }
 
 export async function write(page: Page, text: string) {

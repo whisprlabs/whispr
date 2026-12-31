@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from "@playwright/test"
-import { PASSWORD, connect, said, signUp } from "./helpers.ts"
+import { PASSWORD, connect, said, signUp, shownCode } from "./helpers.ts"
 
 const installer = (file: string) => ({ file, size: 8_400_000, sha256: "ab".repeat(32) })
 const offer = (context: BrowserContext) =>
@@ -49,7 +49,7 @@ test("a browser suggests the app, moves everything to another device, and can si
   await second.getByLabel("Username").fill(ben.username)
   await second.getByLabel("Password").fill(PASSWORD)
   await second.getByRole("button", { name: "Sign in" }).click()
-  await expect(dialog.getByText((await second.locator("output").textContent())!)).toBeVisible()
+  await expect(dialog.getByText(await shownCode(second))).toBeVisible()
   await dialog.getByRole("button", { name: "Codes match, move" }).click()
   await expect(dialog.getByText(/^Moved \d+ message/)).toBeVisible({ timeout: 30_000 })
   await second.getByRole("button", { name: /Ann/ }).first().click()

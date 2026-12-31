@@ -8,7 +8,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, expect, test, type Page } from "@playwright/test"
-import { PASSWORD, connect, said, signUp, watch, write } from "./helpers.ts"
+import { PASSWORD, connect, said, signUp, watch, write, shownCode } from "./helpers.ts"
 
 const file = process.env.WHISPR_APP
 const android = file?.endsWith(".apk") ?? false
@@ -143,14 +143,14 @@ test.describe(`the ${system} app`, () => {
     await app.getByLabel("Username").fill(ben.username)
     await app.getByLabel("Password").fill(PASSWORD)
     await app.getByRole("button", { name: "Sign in" }).click()
-    const code = await app.locator("output").textContent()
+    const code = await shownCode(app)
 
     await ben.page.getByRole("link", { name: "Settings" }).click()
     await ben.page.getByRole("link", { name: "Data and storage" }).click()
     await ben.page.getByRole("button", { name: "Move to an app" }).click()
     const dialog = ben.page.getByRole("dialog")
     await expect(dialog.getByText(`${system} app`)).toBeVisible()
-    await expect(dialog.getByText(code!)).toBeVisible()
+    await expect(dialog.getByText(code)).toBeVisible()
     await dialog.getByRole("button", { name: "Codes match, move" }).click()
     await expect(
       dialog.getByText(new RegExp(`^Moved \\d+ messages? to ${system} app`)),
