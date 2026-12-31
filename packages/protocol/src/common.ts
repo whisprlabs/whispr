@@ -65,6 +65,7 @@ export type ErrorCode =
   | "not_accepting_messages"
   | "request_limit"
   | "quota_exceeded"
+  | "storage_full"
   | "too_large"
   | "rate_limited"
   | "account_suspended"

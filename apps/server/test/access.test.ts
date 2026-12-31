@@ -380,6 +380,57 @@ describe("limits and retention", () => {
     expect(await readdir(server.blobDir)).toEqual(before)
   })
 
+  it("stops everyone's uploads at the server's limit, even at the same moment", async () => {
+    const { readdir } = await import("node:fs/promises")
+    const small = await startServer({ UPLOAD_LIMIT_MB: "1" })
+    const one = await new Browser(small).register("filler_one")
+    const two = await new Browser(small).register("filler_two")
+    const quarter = new Uint8Array(256 * 1024)
+    const results = await Promise.allSettled(
+      [one, two, one, two, one, two, one, two].map((b) => b.client.api.upload(quarter, null)),
+    )
+    const refused = results.flatMap((r) => (r.status === "rejected" ? [r.reason as unknown] : []))
+    const files = await readdir(small.blobDir)
+    for (const b of [one, two]) b.client.stop()
+    await small.stop()
+    expect(refused).toHaveLength(4)
+    for (const reason of refused) {
+      expect(reason).toMatchObject({ status: 413, code: "storage_full" })
+    }
+    expect(files).toHaveLength(4)
+  })
+
+  it("pauses uploads and messages when the disk is nearly full, and still lets people in", async () => {
+    const full = await startServer({ MIN_FREE_DISK_MB: "1000000000" })
+    const person = await new Browser(full).register("squeezed")
+    const nowhere = `/conversations/${randomUUID()}`
+    const sealed = { clientId: randomUUID(), generation: 0, epoch: 0 }
+    const answers = [
+      await person.call("POST", `${nowhere}/messages`, { ...sealed, ciphertext: "AAAA" }),
+      await person.call("POST", `${nowhere}/commits`, {
+        ...sealed,
+        commit: "AAAA",
+        welcome: null,
+        added: [],
+        removed: [],
+        found: false,
+      }),
+    ]
+    const upload = await person.fetch(`${full.address}/api/v1/blobs`, {
+      method: "POST",
+      body: new Uint8Array(4),
+      headers: { "content-type": "application/octet-stream" },
+    })
+    answers.push({ status: upload.status, body: (await upload.json()) as never })
+    const me = await person.call("GET", "/me")
+    person.client.stop()
+    await full.stop()
+    for (const answer of answers) {
+      expect(answer).toMatchObject({ status: 503, body: { error: { code: "storage_full" } } })
+    }
+    expect(me.status).toBe(200)
+  })
+
   it("deletes delivered ciphertext, and a device that missed it rejoins", async () => {
     const a = await browser().register("clean_a")
     const b = await browser().register("clean_b")

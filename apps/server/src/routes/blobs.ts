@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import type { Readable } from "node:stream"
 import { schema } from "@whispr/database"
 import { blobQuery, idParams, limits } from "@whispr/protocol"
-import { and, eq, sum } from "drizzle-orm"
+import { and, eq, sql, sum } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { approved } from "../auth.ts"
 import type { Context } from "../context.ts"
@@ -14,6 +14,10 @@ const SEALED_LIMIT = limits.attachmentBytes + 16
 
 export function blobRoutes(app: FastifyInstance, ctx: Context) {
   const { db, limiter } = ctx
+  const serverLimit = ctx.config.UPLOAD_LIMIT_MB * 1024 ** 2
+  // Files still arriving, which the database doesn't know about yet.
+  // shortcut: counted per process. Move it to the database before running several api processes.
+  let arriving = 0
 
   app.addContentTypeParser("application/octet-stream", (_request, payload, done) => {
     done(null, payload)
@@ -33,30 +37,42 @@ export function blobRoutes(app: FastifyInstance, ctx: Context) {
     const { conversationId } = blobQuery.parse(request.query)
     if (conversationId) await requireMember(conversationId, userId)
     if (!request.body) throw new HttpError(400, "bad_request", "The file is empty")
-    const [used] = await db
-      .select({ bytes: sum(blobs.size).mapWith(Number) })
-      .from(blobs)
-      .where(eq(blobs.ownerId, userId))
-    const remaining = limits.storageQuotaBytes - (used?.bytes ?? 0)
-    if (remaining <= 0) {
-      throw new HttpError(413, "quota_exceeded", "You've used all of your upload space for now")
-    }
-    const id = randomUUID()
-    const max = Math.min(conversationId ? SEALED_LIMIT : limits.avatarBytes, remaining)
-    const size = await ctx.blobs.write(id, request.body as Readable, max)
+    await ctx.blobs.requireSpace()
+    const allowed = conversationId ? SEALED_LIMIT : limits.avatarBytes
+    const expected = Math.min(Number(request.headers["content-length"] ?? allowed), allowed)
+    arriving += expected
     try {
-      await db.insert(blobs).values({
-        id,
-        ownerId: userId,
-        conversationId: conversationId ?? null,
-        avatar: conversationId === undefined,
-        size,
-      })
-    } catch (error) {
-      await ctx.blobs.remove(id)
-      throw error
+      const [used] = await db
+        .select({
+          everyone: sum(blobs.size).mapWith(Number),
+          mine: sql`sum(${blobs.size}) filter (where ${eq(blobs.ownerId, userId)})`.mapWith(Number),
+        })
+        .from(blobs)
+      const remaining = limits.storageQuotaBytes - (used?.mine ?? 0)
+      if (remaining <= 0) {
+        throw new HttpError(413, "quota_exceeded", "You've used all of your upload space for now")
+      }
+      if ((used?.everyone ?? 0) + arriving > serverLimit) {
+        throw new HttpError(413, "storage_full", "This server has no room for more files right now")
+      }
+      const id = randomUUID()
+      const size = await ctx.blobs.write(id, request.body as Readable, Math.min(allowed, remaining))
+      try {
+        await db.insert(blobs).values({
+          id,
+          ownerId: userId,
+          conversationId: conversationId ?? null,
+          avatar: conversationId === undefined,
+          size,
+        })
+      } catch (error) {
+        await ctx.blobs.remove(id)
+        throw error
+      }
+      return { id }
+    } finally {
+      arriving -= expected
     }
-    return { id }
   })
 
   app.get("/blobs/:id", async (request, reply) => {

@@ -46,17 +46,19 @@ Turn off anything that rewrites or injects scripts, such as Rocket Loader or aut
 
 ## Settings
 
-| Variable           | Default              | Meaning                                                                     |
-| ------------------ | -------------------- | --------------------------------------------------------------------------- |
-| `DATABASE_URL`     | required             | Postgres 16 or newer                                                        |
-| `ORIGIN`           | required             | The address people open. Requests from anywhere else are refused            |
-| `BLOB_DIR`         | required             | Folder for encrypted files                                                  |
-| `WEB_DIR`          | none                 | Built web app to serve. Leave out if something else serves it               |
-| `HOST`, `PORT`     | `127.0.0.1`, `4600`  | Where to listen                                                             |
-| `CLIENT_IP_HEADER` | the socket's address | Header with the visitor's address, for rate limits                          |
-| `ROLES`            | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                            |
-| `REDIS_URL`        | none                 | Shares events and presence between processes. Rate limits count per process |
-| `RATE_LIMIT_SCALE` | `1`                  | Multiplies all limits. For load tests                                       |
-| `LOG_LEVEL`        | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                |
+| Variable           | Default              | Meaning                                                                         |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------- |
+| `DATABASE_URL`     | required             | Postgres 16 or newer                                                            |
+| `ORIGIN`           | required             | The address people open. Requests from anywhere else are refused                |
+| `BLOB_DIR`         | required             | Folder for encrypted files                                                      |
+| `UPLOAD_LIMIT_MB`  | `5000`               | Room for everyone's files together                                              |
+| `MIN_FREE_DISK_MB` | `1000`               | Uploads and messages pause below this much free disk. Raise it on a shared disk |
+| `WEB_DIR`          | none                 | Built web app to serve. Leave out if something else serves it                   |
+| `HOST`, `PORT`     | `127.0.0.1`, `4600`  | Where to listen                                                                 |
+| `CLIENT_IP_HEADER` | the socket's address | Header with the visitor's address, for rate limits                              |
+| `ROLES`            | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                                |
+| `REDIS_URL`        | none                 | Shares events and presence between processes. Rate limits count per process     |
+| `RATE_LIMIT_SCALE` | `1`                  | Multiplies all limits. For load tests                                           |
+| `LOG_LEVEL`        | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                    |
 
 Files are on local disk, so every `api` process must share that folder.

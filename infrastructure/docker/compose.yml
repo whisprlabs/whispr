@@ -14,6 +14,8 @@ services:
       ORIGIN: ${ORIGIN:?Set it in .env, for example https://chat.example.org}
       CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-x-forwarded-for}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      UPLOAD_LIMIT_MB: ${UPLOAD_LIMIT_MB:-5000}
+      MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB:-1000}
     # Only your reverse proxy should reach this. It has no TLS of its own.
     ports: ["127.0.0.1:${PORT:-4600}:4600"]
     volumes: ["blobs:/data"]

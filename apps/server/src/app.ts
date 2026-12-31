@@ -28,7 +28,7 @@ export async function buildApp(config: Config, logStream?: Writable) {
   const { db, pool } = connect(config.DATABASE_URL)
   await migrateDatabase(db)
   const state = config.REDIS_URL ? redisState(config.REDIS_URL) : memoryState()
-  const blobs = new BlobStore(config.BLOB_DIR)
+  const blobs = new BlobStore(config.BLOB_DIR, config.MIN_FREE_DISK_MB * 1024 ** 2)
   await blobs.init()
   const ctx: Context = {
     config,

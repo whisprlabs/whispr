@@ -8,6 +8,10 @@ const env = z.object({
   HOST: z.string().default("127.0.0.1"),
   PORT: z.coerce.number().int().min(0).max(65_535).default(4600),
   BLOB_DIR: z.string().min(1),
+  /** All files from everyone together. */
+  UPLOAD_LIMIT_MB: z.coerce.number().positive().default(5000),
+  /** Uploads and messages pause when the disk has less free space than this. */
+  MIN_FREE_DISK_MB: z.coerce.number().min(0).default(1000),
   WEB_DIR: z.string().optional(),
   ROLES: z
     .string()

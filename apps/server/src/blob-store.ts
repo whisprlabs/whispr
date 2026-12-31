@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream } from "node:fs"
-import { mkdir, rename, rm } from "node:fs/promises"
+import { mkdir, rename, rm, statfs } from "node:fs/promises"
 import { join } from "node:path"
 import { Transform, type Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
@@ -11,13 +11,28 @@ import { HttpError } from "./errors.ts"
  */
 export class BlobStore {
   readonly #dir: string
+  readonly #minFreeBytes: number
 
-  constructor(dir: string) {
+  constructor(dir: string, minFreeBytes: number) {
     this.#dir = dir
+    this.#minFreeBytes = minFreeBytes
   }
 
   async init() {
     await mkdir(this.#dir, { recursive: true })
+  }
+
+  /**
+   * Call before storing anything a person can send a lot of. The client keeps it and tries again.
+   *
+   * shortcut: assumes Postgres shares this disk, as in our Compose file. Watch its disk separately
+   * if it lives elsewhere.
+   */
+  async requireSpace() {
+    const { bavail, bsize } = await statfs(this.#dir)
+    if (bavail * bsize < this.#minFreeBytes) {
+      throw new HttpError(503, "storage_full", "This server is nearly out of space")
+    }
   }
 
   /** `id` is always a UUID generated here, never a name from a client. */

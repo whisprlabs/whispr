@@ -77,6 +77,7 @@ export function messageRoutes(app: FastifyInstance, ctx: Context) {
     const { id } = idParams.parse(request.params)
     const body = sendBody.parse(request.body)
     limiter.hit("send", auth.userId, 240, 60)
+    await ctx.blobs.requireSpace()
     const { role, state: memberState, conversation } = await requireMember(id, auth.userId)
     if (conversation.announceOnly && role === "member") {
       throw forbidden("Only admins can post in this group")
@@ -169,6 +170,7 @@ export function messageRoutes(app: FastifyInstance, ctx: Context) {
     const { id } = idParams.parse(request.params)
     const body = commitBody.parse(request.body)
     limiter.hit("commit", auth.userId, 120, 60)
+    await ctx.blobs.requireSpace()
     await requireMember(id, auth.userId)
     if (body.added.length > 0 !== (body.welcome !== null)) {
       throw new HttpError(400, "bad_request", "Added devices need a Welcome")
