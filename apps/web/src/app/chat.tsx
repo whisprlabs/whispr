@@ -26,6 +26,7 @@ import { dayLabel, fileLabel, nameIn, peerOf, sameDay, titleOf } from "../lib/fo
 import { QUICK } from "../lib/emoji.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Badges } from "../ui/badges.tsx"
+import { Speaking } from "../ui/motion.tsx"
 import { Button, Dialog, IconButton, Spinner, type MenuItem } from "../ui/kit.tsx"
 import { Composer, type ComposerHandle } from "./composer.tsx"
 import { ForwardDialog, VerifyDialog } from "./dialogs.tsx"
@@ -228,10 +229,10 @@ export function Chat({ conversation }: { conversation: Conversation }) {
             : `@${peer?.username ?? ""}`
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full overflow-hidden">
       <section
         aria-label={titleOf(conversation, me.id)}
-        className="relative flex min-w-0 flex-1 flex-col"
+        className="relative flex min-w-0 flex-1 animate-enter flex-col"
         onDragOver={(event) => {
           event.preventDefault()
           setDragging(event.dataTransfer.types.includes("Files"))
@@ -280,6 +281,7 @@ export function Chat({ conversation }: { conversation: Conversation }) {
                   <Lock className="size-3 shrink-0" aria-label="End-to-end encrypted" />
                 )}
                 <span className={typists.length > 0 ? "text-brand-text" : ""}>{status}</span>
+                {typists.length > 0 && <Speaking className="h-2.5 text-brand-text" />}
               </span>
             </span>
           </button>
@@ -375,7 +377,7 @@ export function Chat({ conversation }: { conversation: Conversation }) {
             label={
               conversation.unread ? `${conversation.unread} new, go to latest` : "Go to latest"
             }
-            className="absolute right-4 bottom-20 z-10 border !bg-surface shadow-lg shadow-black/30"
+            className="absolute right-4 bottom-20 z-10 animate-bump border !bg-surface shadow-lg shadow-black/30"
             onClick={() => virtualizer.scrollToEnd()}
           >
             <ArrowDown aria-hidden="true" />
@@ -417,7 +419,7 @@ export function Chat({ conversation }: { conversation: Conversation }) {
           </>
         )}
         {dragging && (
-          <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed border-brand bg-bg/90 font-medium">
+          <div className="pointer-events-none absolute inset-2 z-20 grid animate-pop place-items-center rounded-xl border-2 border-dashed border-brand bg-bg/90 font-medium">
             Drop files to attach them
           </div>
         )}
@@ -448,7 +450,7 @@ export function Chat({ conversation }: { conversation: Conversation }) {
                 key={emoji}
                 type="button"
                 aria-label={`React with ${emoji}`}
-                className="grid size-12 place-items-center rounded-lg text-2xl hover:bg-raised"
+                className="press grid size-12 place-items-center rounded-lg text-2xl hover:scale-130"
                 onClick={() => {
                   void attempt(() => client.react(reacting, emoji))
                   setReacting(null)
@@ -532,7 +534,7 @@ function SearchBar({
   return (
     <form
       role="search"
-      className="flex items-center gap-1 border-b px-3 py-1.5"
+      className="flex animate-enter items-center gap-1 border-b px-3 py-1.5"
       onKeyDown={(event) => event.key === "Escape" && onClose()}
       onSubmit={(event) => {
         event.preventDefault()

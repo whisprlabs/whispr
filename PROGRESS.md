@@ -14,7 +14,7 @@ Last updated 31 December 2026. **Whispr is experimental. No independent security
 | Trust         | Key pinning, key change notices, safety numbers                                                                                                             |
 | Safety        | Message requests, blocking, reports with chosen messages, badges, admin page with an account panel, one-way staff messages and an audit log                 |
 | On the device | Sealed storage, search, saved messages, archive, encrypted backups, offline outbox                                                                          |
-| Interface     | Dark, black and light themes, phone layout, keyboard use, screen reader labels                                                                              |
+| Interface     | Dark, black and light themes, accents, fonts, emoji styles, phone layout, keyboard use, screen reader labels                                                |
 | Operations    | Docker Compose, health checks, hourly cleanup, optional Redis                                                                                               |
 
 ## Not built

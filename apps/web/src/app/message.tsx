@@ -16,7 +16,7 @@ import {
   RotateCw,
   SmilePlus,
 } from "lucide-react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { attempt } from "../lib/client.ts"
 import {
   clock,
@@ -58,6 +58,8 @@ export interface MessageRowProps {
   replied?: LocalMessage | undefined
   highlighted?: boolean
   mentions?: ReadonlySet<string>
+  /** Springs in from its own side. Decided from its age where this isn't given. */
+  arriving?: boolean
   /** Left out where messages are only shown, as on the home page. */
   actions?: {
     items: MenuItem[]
@@ -68,9 +70,20 @@ export interface MessageRowProps {
   }
 }
 
+/** Rows are redrawn when they scroll back into view, and shouldn't arrive twice. */
+const shown = new Set<string>()
+
 export function MessageRow(props: MessageRowProps) {
   const { conversation, message, meId, first, replied, highlighted, mentions, actions } = props
   const compact = usePreferences((state) => state.density === "compact")
+  const receipt = receiptOf(message, conversation, meId)
+  // What was already there when this row was drawn stays still. Scrolling is not news.
+  const [start] = useState(() => ({
+    receipt,
+    reactions: new Set(Object.keys(message.reactions)),
+    fresh: props.arriving ?? (Date.now() - message.at < 2500 && !shown.has(message.id)),
+  }))
+  useEffect(() => void shown.add(message.id), [message.id])
   if (message.notice) {
     return (
       <p className="px-6 py-2 text-center text-xs text-muted">
@@ -81,13 +94,13 @@ export function MessageRow(props: MessageRowProps) {
   const own = message.senderId === meId
   const grouped = conversation.detail.kind === "group" && !own
   const author = conversation.detail.members.find((m) => m.user.id === message.senderId)?.user
-  const [receiptLabel, receiptIcon] = RECEIPTS[receiptOf(message, conversation, meId)]
+  const [receiptLabel, receiptIcon] = RECEIPTS[receipt]
   const bare = message.file && mediaKind(message.file.mime) === "image" && !message.body
   const live = actions && !message.deleted
 
   const bubble = (
     <div
-      className={`min-w-0 max-w-full rounded-xl text-[0.9375rem] leading-[1.4] md:text-sm ${own ? "bg-own text-own-text" : "bg-surface"} ${first ? (own ? "rounded-tr-sm" : "rounded-tl-sm") : ""} ${bare ? "p-1" : compact ? "px-2.5 py-1" : "px-3 py-1.5"} ${highlighted ? "outline-2 outline-brand" : ""}`}
+      className={`min-w-0 max-w-full rounded-xl text-[0.9375rem] leading-[1.4] border md:text-sm ${own ? `border-(--own-line) bg-own text-own-text [--brand-text:var(--own-text)] [--brand:var(--own-accent)] [--on-brand:var(--own-on-accent)] [--shade:var(--own-shade)] origin-bottom-right` : "origin-bottom-left border-surface bg-surface"} ${start.fresh ? "animate-arrive" : ""} ${first ? (own ? "rounded-tr-sm" : "rounded-tl-sm") : ""} ${bare ? "p-1" : compact ? "px-2.5 py-1" : "px-3 py-1.5"} ${highlighted ? "outline-2 outline-brand" : ""}`}
     >
       {grouped && first && (
         <div className={`text-xs font-medium text-muted ${bare ? "px-2 pt-1" : ""}`}>
@@ -104,7 +117,7 @@ export function MessageRow(props: MessageRowProps) {
           type="button"
           disabled={!replied || !actions}
           onClick={() => replied && actions?.onJump(replied.id)}
-          className="my-0.5 block w-full rounded-md bg-black/15 px-2 py-1 text-left text-xs disabled:cursor-default"
+          className="my-0.5 block w-full rounded-md bg-shade px-2 py-1 transition-opacity hover:opacity-80 text-left text-xs disabled:cursor-default"
         >
           <span className="block font-medium">
             {replied ? nameIn(conversation, replied.senderId, meId) : "Reply"}
@@ -142,7 +155,8 @@ export function MessageRow(props: MessageRowProps) {
             role="img"
             aria-label={receiptLabel}
             title={receiptLabel}
-            className="[&_svg]:size-3.5"
+            key={receipt}
+            className={`[&_svg]:size-3.5 ${receipt === start.receipt ? "" : "animate-land"}`}
           >
             {receiptIcon}
           </span>
@@ -180,7 +194,8 @@ export function MessageRow(props: MessageRowProps) {
                   aria-label={`${emoji} from ${names}`}
                   title={names}
                   onClick={() => actions?.onReact(emoji)}
-                  className={`flex h-7 items-center gap-1 rounded-full border px-2 text-xs disabled:cursor-default max-md:h-9 ${mine ? "border-brand bg-own text-own-text" : "bg-surface hover:bg-raised"}`}
+                  data-emoji={emoji}
+                  className={`press flex h-7 items-center gap-1 rounded-full border px-2 text-xs disabled:cursor-default max-md:h-9 ${start.reactions.has(emoji) ? "" : `animate-bump ${mine ? "drift" : ""}`} ${mine ? "border-brand bg-surface" : "bg-surface hover:bg-raised"}`}
                 >
                   {emoji}
                   {people.length > 1 && <span>{people.length}</span>}
@@ -205,7 +220,7 @@ export function MessageRow(props: MessageRowProps) {
         )}
       </div>
       {live && (
-        <div className="flex self-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-data-[state=open]:opacity-100 pointer-coarse:hidden">
+        <div className="flex translate-y-1 self-center opacity-0 transition-[translate,opacity] duration-300 ease-(--spring) group-hover:translate-y-0 group-hover:opacity-100 focus-within:translate-y-0 focus-within:opacity-100 has-data-[state=open]:opacity-100 pointer-coarse:hidden">
           <EmojiPicker onPick={actions.onReact}>
             <IconButton label="React" className="!size-8 [&_svg]:!size-4">
               <SmilePlus aria-hidden="true" />
@@ -234,7 +249,7 @@ function FileBody({ message, own }: { message: LocalMessage; own: boolean }) {
   return (
     <div className="flex items-center gap-3 py-1">
       <span
-        className={`grid size-10 shrink-0 place-items-center rounded-lg ${own ? "bg-black/15" : "bg-raised"}`}
+        className={`grid size-10 shrink-0 place-items-center rounded-lg ${own ? "bg-shade" : "bg-raised"}`}
       >
         <FileText className="size-5" aria-hidden="true" />
       </span>
@@ -255,7 +270,7 @@ function SaveButton({ message }: { message: LocalMessage }) {
       aria-label={`Save ${message.file!.name}`}
       title="Save"
       disabled={busy}
-      className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-black/15"
+      className="grid size-10 shrink-0 press place-items-center rounded-lg hover:bg-shade"
       onClick={async () => {
         setBusy(true)
         await attempt(() => saveFile(message.file!))
@@ -298,7 +313,7 @@ function ImageBody({ message }: { message: LocalMessage }) {
             alt={file.name}
             width={width}
             height={height}
-            className="size-full object-cover"
+            className="size-full animate-fade object-cover transition-transform duration-500 ease-(--settle) hover:scale-105"
           />
         )}
       </button>
@@ -369,7 +384,7 @@ function AudioBody({ message }: { message: LocalMessage }) {
           if (playing) audio.current?.pause()
           else void attempt(async () => audio.current?.play())
         }}
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-[#09090b] disabled:opacity-50"
+        className="press grid size-10 shrink-0 place-items-center rounded-full bg-brand text-on-brand hover:scale-110 disabled:opacity-50"
       >
         {playing ? (
           <Pause className="size-4 fill-current" aria-hidden="true" />

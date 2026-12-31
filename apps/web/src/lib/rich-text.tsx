@@ -17,16 +17,13 @@ export function richText(text: string, mentions: ReadonlySet<string> = new Set()
     last = match.index + whole.length
     if (block !== undefined) {
       nodes.push(
-        <pre
-          key={key}
-          className="my-1 overflow-x-auto rounded bg-black/25 p-2 font-mono text-[0.9em]"
-        >
+        <pre key={key} className="my-1 overflow-x-auto rounded bg-shade p-2 font-mono text-[0.9em]">
           {block.replace(/^\n|\n$/g, "")}
         </pre>,
       )
     } else if (code !== undefined) {
       nodes.push(
-        <code key={key} className="rounded bg-black/25 px-1 font-mono text-[0.9em]">
+        <code key={key} className="rounded bg-shade px-1 font-mono text-[0.9em]">
           {code}
         </code>,
       )

@@ -10,7 +10,7 @@ export function Badges({ user }: { user: Badged | undefined }) {
     <span className="inline-flex shrink-0 items-center gap-1">
       {user.verified && (
         <span role="img" aria-label="Verified account" title="Verified account">
-          <BadgeCheck className="size-4 fill-brand text-[#09090b]" aria-hidden="true" />
+          <BadgeCheck className="size-4 fill-brand text-on-brand" aria-hidden="true" />
         </span>
       )}
       {user.staff && (

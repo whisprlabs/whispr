@@ -11,8 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
     "@fontsource-variable/geist": "^6.0.1",
     "@fontsource-variable/geist-mono": "^6.0.1",
+    "@fontsource-variable/mona-sans": "^6.0.1",
+    "@fontsource-variable/nunito": "^6.0.1",
+    "@fontsource/noto-color-emoji": "^6.0.1",
+    "@fontsource/opendyslexic": "^6.0.0",
     "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-virtual": "^3.15.5",
     "@whispr/crypto": "workspace:*",
@@ -25,6 +30,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5",
+    "twemoji-colr-font": "^15.0.3",
     "zod": "^4.6.7",
     "zustand": "^5.1.1"
   },

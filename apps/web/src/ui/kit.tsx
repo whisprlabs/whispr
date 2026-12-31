@@ -3,10 +3,10 @@ import { ContextMenu, Dialog as RadixDialog, DropdownMenu, Switch as RadixSwitch
 import { useId, type ComponentProps, type ReactNode } from "react"
 
 const variants = {
-  primary: "bg-brand text-[#09090b] font-medium hover:bg-[#e11d48] hover:text-white",
-  secondary: "bg-raised text-text hover:brightness-125",
+  primary: "dot-fill bg-brand text-on-brand font-medium",
+  secondary: "bg-raised text-text hover:brightness-[1.18]",
   ghost: "text-muted hover:bg-raised hover:text-text",
-  danger: "bg-raised text-danger hover:brightness-125",
+  danger: "bg-raised text-danger hover:brightness-[1.18]",
 }
 export function Button({
   variant = "secondary",
@@ -20,7 +20,7 @@ export function Button({
       type="button"
       {...props}
       disabled={props.disabled || busy}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm transition-colors active:brightness-90 disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg press px-4 text-sm disabled:opacity-50 ${variants[variant]} ${className}`}
     >
       {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
       {children}
@@ -40,13 +40,13 @@ export function IconButton({
       aria-label={label}
       title={label}
       {...props}
-      className={`grid size-10 shrink-0 place-items-center rounded-lg transition-colors hover:bg-raised hover:text-text active:brightness-90 disabled:opacity-40 max-md:size-11 [&_svg]:size-5 ${active ? "text-text" : "text-muted"} ${className}`}
+      className={`grid size-10 shrink-0 place-items-center rounded-lg press hover:bg-raised hover:text-text disabled:opacity-40 max-md:size-11 [&_svg]:size-5 ${active ? "text-text" : "text-muted"} ${className}`}
     />
   )
 }
 
 const inputStyle =
-  "w-full rounded-lg border bg-surface px-3 text-base md:text-sm placeholder:text-muted focus:border-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand aria-invalid:border-danger"
+  "w-full rounded-lg border bg-surface px-3 text-base transition-colors hover:border-muted/50 md:text-sm placeholder:text-muted focus:border-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand aria-invalid:border-danger"
 
 export function Field({
   label,
@@ -80,7 +80,10 @@ export function Field({
         <input {...props} {...shared} className={`${inputStyle} h-11 md:h-10`} />
       )}
       {(error || hint) && (
-        <p id={described} className={`text-xs ${error ? "text-danger" : "text-muted"}`}>
+        <p
+          id={described}
+          className={`text-xs ${error ? "animate-shake text-danger" : "text-muted"}`}
+        >
           {error ?? hint}
         </p>
       )}
@@ -93,7 +96,11 @@ export function Select({
   hint,
   options,
   ...props
-}: ComponentProps<"select"> & { label: string; hint?: string; options: [string, string][] }) {
+}: ComponentProps<"select"> & {
+  label: string
+  hint?: string
+  options: [string, string, boolean?][]
+}) {
   const id = useId()
   return (
     <div className="flex items-center justify-between gap-6 py-3">
@@ -103,9 +110,13 @@ export function Select({
         </label>
         {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
       </div>
-      <select id={id} {...props} className={`${inputStyle} h-11 !w-auto shrink-0 md:h-9`}>
-        {options.map(([value, text]) => (
-          <option key={value} value={value}>
+      <select
+        id={id}
+        {...props}
+        className={`${inputStyle} h-11 !w-auto max-w-[55%] shrink-0 md:h-9`}
+      >
+        {options.map(([value, text, disabled]) => (
+          <option key={value} value={value} disabled={disabled}>
             {text}
           </option>
         ))}
@@ -141,9 +152,9 @@ export function Toggle({
         checked={checked}
         disabled={disabled}
         onCheckedChange={onChange}
-        className="relative h-6 w-10 shrink-0 rounded-full border border-muted/50 bg-raised transition-colors after:absolute after:-inset-2.5 data-[state=checked]:border-brand data-[state=checked]:bg-brand"
+        className="group relative h-6 w-10 shrink-0 rounded-full border border-muted/50 bg-raised transition-colors after:absolute after:-inset-2.5 data-[state=checked]:border-brand data-[state=checked]:bg-brand"
       >
-        <RadixSwitch.Thumb className="block size-4 translate-x-0.5 rounded-full bg-text transition-transform data-[state=checked]:translate-x-[1.15rem] data-[state=checked]:bg-[#09090b]" />
+        <RadixSwitch.Thumb className="block size-4 origin-left translate-x-0.5 rounded-full bg-text transition-[translate,scale] duration-[420ms] ease-(--spring) group-active:scale-x-125 data-[state=checked]:translate-x-[1.15rem] data-[state=checked]:bg-on-brand" />
       </RadixSwitch.Root>
     </div>
   )
@@ -167,10 +178,10 @@ export function Dialog({
   return (
     <RadixDialog.Root open={open} onOpenChange={(value) => !value && onClose()}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
+        <RadixDialog.Overlay className="fixed inset-0 z-40 animate-fade bg-black/60" />
         <RadixDialog.Content
           {...(!description && { "aria-describedby": undefined })}
-          className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-xl border bg-bg pb-[env(safe-area-inset-bottom)] shadow-2xl animate-pop sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:-translate-1/2 sm:rounded-xl ${wide ? "sm:max-w-lg" : "sm:max-w-md"}`}
+          className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-xl border bg-bg pb-[env(safe-area-inset-bottom)] shadow-2xl animate-dialog sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:-translate-1/2 sm:rounded-xl ${wide ? "sm:max-w-lg" : "sm:max-w-md"}`}
         >
           <header className="flex items-start justify-between gap-4 p-4 pb-2">
             <div className="pt-1.5">
@@ -201,7 +212,7 @@ export interface MenuItem {
   onSelect: () => void
 }
 const menuStyle =
-  "z-50 min-w-48 rounded-lg border bg-surface p-1 text-sm shadow-xl shadow-black/40 animate-pop"
+  "z-50 min-w-48 origin-(--radix-popper-transform-origin) rounded-lg border bg-surface p-1 text-sm shadow-xl shadow-black/40 animate-pop"
 const itemStyle =
   "flex min-h-9 items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-highlighted:bg-raised max-md:min-h-11 [&_svg]:size-4"
 
@@ -260,7 +271,7 @@ export function Empty({
   action?: ReactNode
 }) {
   return (
-    <div className="mx-auto flex max-w-72 flex-col items-center gap-2 px-4 py-12 text-center">
+    <div className="mx-auto flex max-w-72 animate-enter flex-col items-center gap-2 px-4 py-12 text-center">
       <p className="font-medium">{title}</p>
       {children && <p className="text-sm text-muted">{children}</p>}
       {action && <div className="mt-3">{action}</div>}

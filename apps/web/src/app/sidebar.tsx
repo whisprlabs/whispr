@@ -21,6 +21,7 @@ import { Avatar } from "../ui/avatar.tsx"
 import { Badges } from "../ui/badges.tsx"
 import { Button, Empty, IconButton, RightClick, type MenuItem } from "../ui/kit.tsx"
 import { Wordmark } from "../ui/logo.tsx"
+import { Glide, Speaking, useTravel } from "../ui/motion.tsx"
 import { OfficialRow } from "./official.tsx"
 import { isRequest } from "./shell.tsx"
 
@@ -69,6 +70,8 @@ export function Sidebar({
         : matches(c, filter)),
   )
 
+  const list = useTravel<HTMLUListElement>(visible.map((c) => c.id).join())
+
   return (
     <section aria-label="Conversations" className="flex h-full flex-col">
       <header className="flex items-center justify-between py-2 pr-2 pl-4">
@@ -96,30 +99,38 @@ export function Sidebar({
           placeholder="Search people and messages"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="h-11 w-full rounded-lg bg-surface pr-3 pl-9 text-base placeholder:text-muted md:h-9 md:text-sm"
+          className="h-11 w-full rounded-lg border bg-surface pr-3 pl-9 text-base transition-colors hover:border-muted/50 focus:border-muted placeholder:text-muted md:h-9 md:text-sm"
         />
       </div>
       {!needle && (
-        <div role="group" aria-label="Filter conversations" className="flex gap-1 px-3 py-2">
+        <Glide
+          role="group"
+          aria-label="Filter conversations"
+          highlight="rounded-md bg-surface"
+          className="flex gap-1 px-3 py-2"
+        >
           {FILTERS.map((name) => (
             <button
               key={name}
               type="button"
               aria-pressed={filter === name}
               onClick={() => setFilter(name)}
-              className="min-h-11 rounded-md px-2.5 text-[0.8125rem] text-muted hover:text-text aria-pressed:bg-surface aria-pressed:text-text md:min-h-7"
+              className="min-h-11 rounded-md px-2.5 press text-[0.8125rem] text-muted hover:text-text aria-pressed:text-text md:min-h-7"
             >
               {name}
             </button>
           ))}
-        </div>
+        </Glide>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+      <Glide
+        highlight="rounded-lg bg-surface"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-4"
+      >
         {!needle && filter === "All" && <OfficialRow />}
         {needle && visible.length > 0 && <ListLabel>Conversations</ListLabel>}
-        <ul>
+        <ul ref={list}>
           {visible.map((conversation) => (
-            <li key={conversation.id}>
+            <li key={conversation.id} data-row={conversation.id}>
               <RightClick items={conversationMenu(conversation, () => void navigate("/"))}>
                 <ConversationRow
                   conversation={conversation}
@@ -183,7 +194,7 @@ export function Sidebar({
             {filter === "All" && "Ask someone for their username and say hello."}
           </Empty>
         )}
-      </div>
+      </Glide>
     </section>
   )
 }
@@ -218,7 +229,7 @@ export function ConversationRow({
       {...rest}
       onClick={onOpen}
       aria-current={open ? "page" : undefined}
-      className={`flex w-full items-center gap-3 px-3 text-left transition-colors hover:bg-surface aria-[current]:bg-surface ${compact ? "py-1.5" : "py-2.5"}`}
+      className={`flex w-full items-center gap-3 rounded-lg px-2 text-left transition-colors hover:bg-surface/60 ${compact ? "py-1.5" : "py-2.5"}`}
     >
       <Avatar
         user={peerOf(conversation, meId)}
@@ -242,10 +253,11 @@ export function ConversationRow({
         <span className="mt-0.5 flex items-center gap-2 text-[0.8125rem] text-muted">
           <span className={`min-w-0 flex-1 truncate ${unread ? "text-text" : ""}`}>
             {typing.length > 0 ? (
-              <span className="text-brand-text">
+              <span className="inline-flex items-center gap-1.5 text-brand-text">
                 {kind === "group"
                   ? `${nameIn(conversation, typing[0]!, meId)} is typing`
                   : "Typing"}
+                <Speaking />
               </span>
             ) : draft && !open ? (
               <>
@@ -259,7 +271,9 @@ export function ConversationRow({
           {pinned && <Pin className="size-3.5 shrink-0" aria-label="Pinned" />}
           {unread > 0 && (
             <span
-              className={`min-w-5 shrink-0 rounded-full px-1.5 text-center text-xs leading-5 font-medium ${muted ? "bg-raised text-text" : "bg-brand text-[#09090b]"}`}
+              // A new number is a new badge, so each arrival is felt.
+              key={unread}
+              className={`min-w-5 shrink-0 animate-bump rounded-full px-1.5 text-center text-xs leading-5 font-medium ${muted ? "bg-raised text-text" : "bg-brand text-on-brand"}`}
             >
               {unread > 99 ? "99+" : unread}
               <span className="sr-only"> unread</span>

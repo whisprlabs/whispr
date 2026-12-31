@@ -11,6 +11,7 @@ import { Badges, Name } from "../ui/badges.tsx"
 import { applyPreferences } from "../lib/preferences.ts"
 import { Button, Dialog, Empty, ErrorNote, Field, Spinner } from "../ui/kit.tsx"
 import { Wordmark } from "../ui/logo.tsx"
+import { Glide } from "../ui/motion.tsx"
 
 const api = new Api({
   url: location.origin,
@@ -466,7 +467,12 @@ function Admin() {
         </h1>
         <span className="text-sm text-muted">@{me.data.username}</span>
       </header>
-      <div role="group" aria-label="Section" className="my-6 flex flex-wrap gap-1">
+      <Glide
+        role="group"
+        aria-label="Section"
+        highlight="rounded-lg bg-surface"
+        className="my-6 flex flex-wrap gap-1"
+      >
         {TABS.map((name) => (
           <button
             key={name}
@@ -476,12 +482,12 @@ function Admin() {
               setTab(name)
               setAccount(null)
             }}
-            className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text aria-pressed:bg-surface aria-pressed:text-text md:min-h-9"
+            className="press min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text aria-pressed:text-text md:min-h-9"
           >
             {name}
           </button>
         ))}
-      </div>
+      </Glide>
       {tab === "Overview" && <Overview />}
       {tab === "Reports" && (
         <Reports

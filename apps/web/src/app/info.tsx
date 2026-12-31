@@ -60,7 +60,7 @@ export function InfoPanel({
     <aside
       aria-label="Conversation details"
       onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && onClose()}
-      className="fixed inset-0 z-30 flex w-full flex-col overflow-y-auto bg-bg pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:w-80 lg:shrink-0 lg:border-l"
+      className="fixed inset-0 z-30 flex w-full animate-from-right flex-col overflow-y-auto bg-bg pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:w-80 lg:shrink-0 lg:border-l"
     >
       <header className="flex min-h-14 items-center justify-between pr-2 pl-5">
         <h2 className="text-sm font-semibold">Details</h2>

@@ -70,6 +70,7 @@ test("shared links show a picture, by its full address", async ({ request, baseU
 
 test("the example switches to what the server gets", async ({ page }) => {
   await page.goto("/")
+  await page.locator("figure").scrollIntoViewIfNeeded()
   await expect(page.getByText("are you still up for saturday?")).toBeVisible()
   await page.getByRole("button", { name: "What the server gets" }).click()
   await expect(page.getByText("are you still up for saturday?")).toHaveCount(0)

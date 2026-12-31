@@ -44,12 +44,16 @@ export function Contacts({ onAdd }: { onAdd: () => void }) {
         </Empty>
       )}
       <ul>
-        {data?.map(({ user }) => (
-          <li key={user.id} className="flex items-center gap-1">
+        {data?.map(({ user }, index) => (
+          <li
+            key={user.id}
+            className="flex animate-rise items-center gap-1"
+            style={{ "--i": index } as React.CSSProperties}
+          >
             <button
               type="button"
               onClick={() => message(user)}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-surface"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-[background-color,translate] duration-300 ease-(--settle) hover:translate-x-1 hover:bg-surface"
             >
               <Avatar user={user} online={online[user.id] ?? false} />
               <span className="min-w-0">

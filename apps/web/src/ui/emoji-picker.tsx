@@ -27,7 +27,7 @@ export function EmojiPicker({
           collisionPadding={8}
           sideOffset={6}
           aria-label="Choose an emoji"
-          className="z-50 w-80 max-w-[calc(100vw-1rem)] animate-pop rounded-xl border bg-surface p-2 shadow-xl shadow-black/40"
+          className="z-50 w-80 max-w-[calc(100vw-1rem)] origin-(--radix-popper-transform-origin) animate-pop rounded-xl border bg-surface p-2 shadow-xl shadow-black/40"
         >
           <input
             type="search"
@@ -43,7 +43,7 @@ export function EmojiPicker({
                 key={emoji}
                 type="button"
                 aria-label={names}
-                className="grid aspect-square min-h-9 place-items-center rounded-lg text-xl hover:bg-raised"
+                className="grid aspect-square min-h-9 press place-items-center rounded-lg text-xl hover:z-10 hover:scale-135"
                 onClick={() => {
                   onPick(emoji)
                   setOpen(false)

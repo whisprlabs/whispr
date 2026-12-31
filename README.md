@@ -43,7 +43,8 @@ It still learns who talks to whom, when, and roughly how much. We list [every fi
 - Message requests, blocking, reports, detailed privacy settings
 - Verified and staff badges, and an admin page that can handle an account but not read its chats
 - Offline reading and writing, encrypted backups
-- Dark, black and light themes, keyboard control, phone layout
+- Any accent colour, seven fonts, five emoji styles, bubble and corner styles, in dark, black or light
+- Keyboard control, phone layout, and a switch that turns all motion off
 
 **Not yet:** voice and video calls, public channels, desktop and mobile apps, passkeys, more languages. [PROGRESS.md](PROGRESS.md) keeps the honest list.
 
@@ -83,7 +84,7 @@ Conversations use [Messaging Layer Security](https://www.rfc-editor.org/rfc/rfc9
 | `packages/protocol` | Types and validation shared by both sides                              |
 | `packages/database` | Schema and migrations                                                  |
 
-[ARCHITECTURE.md](ARCHITECTURE.md) goes deeper, and [why MLS](docs/security/protocol-selection.md) covers what else we looked at.
+[ARCHITECTURE.md](ARCHITECTURE.md) goes deeper, and [why MLS](docs/security/protocol-selection.md) covers what else we looked at. [DESIGN.md](DESIGN.md) explains how it looks and moves, and why.
 
 ## Contributing
 
@@ -92,3 +93,5 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) is shor
 ## License
 
 [AGPL 3.0](LICENSE). Use it, change it, host it. If you run a changed version for other people, share your changes with them.
+
+The bundled fonts are under the [SIL Open Font License](https://openfontlicense.org). Twitter's emoji are [Twemoji](https://github.com/jdecked/twemoji), graphics under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Android's are [Noto Color Emoji](https://github.com/googlefonts/noto-emoji).

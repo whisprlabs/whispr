@@ -1,0 +1,339 @@
+/*
+ * Whispr moves like its mark: a sound that overshoots, settles, and comes to rest on a full stop.
+ * Movement says what just happened. Only two things loop, typing and recording, because both are
+ * still going on. Fades stay under 200 ms so text is never hard to read for long.
+ */
+:root {
+  --spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141,
+    0.281 6.7%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017,
+    1.077,
+    1.121,
+    1.149 24.3%,
+    1.159,
+    1.163,
+    1.161,
+    1.154 29.9%,
+    1.129 32.8%,
+    1.051 39.6%,
+    1.017 43.1%,
+    0.991,
+    0.977 51%,
+    0.974 53.8%,
+    0.975 57.1%,
+    0.997 69.8%,
+    1.003 76.9%,
+    1
+  );
+  --settle: linear(
+    0,
+    0.007 1.2%,
+    0.026 2.3%,
+    0.114 5.2%,
+    0.223 7.8%,
+    0.598 15.8%,
+    0.79,
+    0.923,
+    1.003 31.7%,
+    1.035 36.3%,
+    1.046 42%,
+    1.041 47.2%,
+    1.012 61.6%,
+    1.003 69.4%,
+    0.998 80.4%,
+    1
+  );
+  interpolate-size: allow-keywords;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0.9) translateY(-6px);
+  }
+}
+@keyframes sheet {
+  from {
+    transform: translateY(60%);
+  }
+}
+@keyframes dialog {
+  from {
+    transform: scale(0.92) translateY(14px);
+  }
+}
+@keyframes enter {
+  from {
+    transform: translateY(10px);
+  }
+}
+@keyframes from-right {
+  from {
+    transform: translateX(2.5rem);
+  }
+}
+@keyframes arrive {
+  from {
+    transform: translateY(22px) scale(0.82);
+  }
+}
+@keyframes land {
+  from {
+    transform: translateY(-0.7em) scale(0.4);
+  }
+}
+@keyframes bump {
+  from {
+    transform: scale(0.3);
+  }
+}
+@keyframes drift {
+  from {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-2.6rem) scale(2.1) rotate(14deg);
+    opacity: 0;
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+@keyframes speak {
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes louder {
+  0% {
+    font-weight: 200;
+  }
+  45% {
+    font-weight: 860;
+  }
+}
+@keyframes sweep {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  50% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  51% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+@keyframes spread {
+  from {
+    clip-path: circle(0 at var(--from-x) var(--from-y));
+  }
+  to {
+    clip-path: circle(150vmax at var(--from-x) var(--from-y));
+  }
+}
+
+@utility animate-pop {
+  animation:
+    pop 380ms var(--spring),
+    fade 90ms ease-out;
+}
+@utility animate-dialog {
+  animation:
+    sheet 460ms var(--settle),
+    fade 120ms ease-out;
+  @media (width >= 40rem) {
+    animation:
+      dialog 420ms var(--spring),
+      fade 110ms ease-out;
+  }
+}
+@utility animate-fade {
+  animation: fade 160ms ease-out;
+}
+@utility animate-enter {
+  animation:
+    enter 420ms var(--settle),
+    fade 140ms ease-out;
+}
+@utility animate-from-right {
+  animation:
+    from-right 420ms var(--settle),
+    fade 140ms ease-out;
+}
+/* Lists set --i on each row. Movement only, so late rows are readable from the first frame. */
+@utility animate-rise {
+  animation: enter 520ms calc(min(var(--i, 0), 12) * 28ms) var(--settle) backwards;
+}
+@utility animate-arrive {
+  animation:
+    arrive 520ms var(--spring),
+    fade 100ms ease-out;
+}
+@utility animate-land {
+  animation: land 460ms var(--spring);
+}
+@utility animate-bump {
+  animation: bump 480ms var(--spring);
+}
+@utility animate-shake {
+  animation: shake 340ms ease-in-out;
+}
+@utility animate-draw {
+  stroke-dasharray: 1;
+  animation: draw 900ms cubic-bezier(0.6, 0, 0.2, 1) backwards;
+}
+@utility animate-louder {
+  animation: louder 760ms calc(var(--i) * 22ms) cubic-bezier(0.3, 0, 0.2, 1) backwards;
+}
+
+/* Buttons: the full stop grows until it fills them. */
+@utility dot-fill {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: 50%;
+    top: 100%;
+    width: 110%;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    background: var(--brand-hover);
+    transform: translate(-50%, 0) scale(0);
+    transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  &:hover:not(:disabled)::before {
+    transform: translate(-50%, -62%) scale(1.15);
+  }
+}
+@utility press {
+  transition:
+    transform 320ms var(--spring),
+    background-color 150ms,
+    color 150ms,
+    border-color 150ms;
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+    transition-duration: 80ms;
+  }
+}
+
+/* A reaction you add lifts off once. */
+.drift {
+  position: relative;
+  &::after {
+    content: attr(data-emoji);
+    position: absolute;
+    left: 0.5rem;
+    pointer-events: none;
+    opacity: 0;
+    animation: drift 700ms ease-out;
+  }
+}
+/* What the server can't read is blacked out, then handed back to you. */
+.sweep {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0.55rem 0;
+    background: var(--text);
+    transform: scaleX(0);
+    animation: sweep 900ms calc(var(--i) * 110ms) cubic-bezier(0.7, 0, 0.2, 1);
+  }
+}
+.strike {
+  background: linear-gradient(var(--brand), var(--brand)) no-repeat 0 58% / 0 0.09em;
+  transition: background-size 600ms calc(var(--i) * 160ms) cubic-bezier(0.7, 0, 0.2, 1);
+  &[data-seen="true"] {
+    background-size: 100% 0.09em;
+  }
+}
+
+/* The header gets its edge once something is behind it. */
+@supports (animation-timeline: scroll()) {
+  .scroll-line {
+    animation: scroll-line linear both;
+    animation-timeline: scroll();
+    animation-range: 0 5rem;
+  }
+  @keyframes scroll-line {
+    from {
+      border-color: transparent;
+    }
+  }
+}
+
+/* Each icon answers in its own way. */
+@media (hover: hover) {
+  :is(a, button) .lucide {
+    transition: transform 420ms var(--spring);
+  }
+  :is(a, button):hover {
+    :is(.lucide-settings, .lucide-rotate-cw) {
+      transform: rotate(60deg);
+    }
+    :is(.lucide-search, .lucide-square-pen, .lucide-pencil) {
+      transform: rotate(-12deg) scale(1.1);
+    }
+    :is(.lucide-paperclip, .lucide-smile, .lucide-smile-plus, .lucide-bell) {
+      transform: rotate(16deg) scale(1.12);
+    }
+    :is(.lucide-send-horizontal, .lucide-forward) {
+      transform: translateX(3px);
+    }
+    :is(.lucide-arrow-left, .lucide-corner-up-left) {
+      transform: translateX(-3px);
+    }
+    :is(.lucide-arrow-down, .lucide-download, .lucide-inbox, .lucide-bookmark) {
+      transform: translateY(3px);
+    }
+    :is(.lucide-x, .lucide-ellipsis) {
+      transform: rotate(90deg);
+    }
+    :is(.lucide-message-square, .lucide-user-round, .lucide-users, .lucide-mic, .lucide-info) {
+      transform: scale(1.16);
+    }
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root) {
+  animation: none;
+}
+::view-transition-new(root) {
+  animation: spread 620ms cubic-bezier(0.5, 0, 0.2, 1);
+}

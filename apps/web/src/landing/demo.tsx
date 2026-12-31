@@ -1,99 +1,18 @@
-import type { ConversationDetail, PublicUser } from "@whispr/protocol"
-import type { Conversation, LocalMessage } from "@whispr/sdk"
 import { Lock } from "lucide-react"
 import { useEffect, useState } from "react"
 import { MessageRow } from "../app/message.tsx"
 import { ConversationRow } from "../app/sidebar.tsx"
+import { chat, club, messages, mika, work, you } from "../lib/example.ts"
 import { clock } from "../lib/format.ts"
+import { calm } from "../lib/preferences.ts"
 import { Avatar } from "../ui/avatar.tsx"
-
-const person = (id: string, displayName: string): PublicUser => ({
-  id,
-  username: displayName.toLowerCase(),
-  displayName,
-  bio: "",
-  pronouns: "",
-  statusText: "",
-  avatarId: null,
-  verified: false,
-  staff: false,
-})
-const you = person("5b0e41c7", "You")
-const mika = person("c93fa2d8", "Mika")
-const ren = person("77d1e05a", "Ren")
-const today = (hour: number, minute: number) => new Date().setHours(hour, minute, 0, 0)
-
-function conversation(id: string, others: PublicUser[], name = "", unread = 0): Conversation {
-  const detail: ConversationDetail = {
-    id,
-    kind: name ? "group" : "dm",
-    generation: 1,
-    epoch: 4,
-    lastSeq: 9,
-    announceOnly: false,
-    createdAt: new Date(today(9, 0)).toISOString(),
-    devices: [],
-    members: [you, ...others].map((user) => ({
-      user,
-      role: "member",
-      state: "active",
-      readSeq: 9,
-      deliveredSeq: 9,
-    })),
-  }
-  const settings = {
-    name,
-    description: "",
-    expiresIn: null,
-    pinned: false,
-    archived: false,
-    muted: false,
-    draft: "",
-  }
-  return { id, detail, settings, last: null, unread, ready: true, left: false }
-}
-const message = (
-  conversationId: string,
-  seq: number,
-  sender: PublicUser,
-  at: number,
-  body: string,
-  more: Partial<LocalMessage> = {},
-): LocalMessage => ({
-  id: `${conversationId}-${seq}`,
-  conversationId,
-  order: seq,
-  seq,
-  senderId: sender.id,
-  at,
-  kind: "text",
-  body,
-  reactions: {},
-  expiresAt: null,
-  status: "sent",
-  ...more,
-})
-
-const chat = conversation("mika", [mika])
-const messages = [
-  message("mika", 4, mika, today(18, 2), "are you still up for saturday?"),
-  message("mika", 5, mika, today(18, 2), "I found a place that does the *good* dumplings"),
-  message("mika", 6, you, today(18, 5), "yes!! what time", { reactions: { "🎉": [mika.id] } }),
-  message("mika", 7, mika, today(18, 6), "7ish? I'll bring the photos from the lake"),
-  message("mika", 8, you, today(18, 7), "perfect. don't tell Ren yet, it's a surprise", {
-    replyTo: "mika-7",
-  }),
-]
-chat.last = messages.at(-1)!
-const club = conversation("club", [ren, mika], "Film club", 2)
-club.last = message("club", 3, ren, today(17, 40), "ok but whose turn is it to pick")
-const work = conversation("ren", [ren])
-work.last = message("ren", 2, you, today(12, 15), "sent you the notes")
+import { Glide, Speaking, useSeen } from "../ui/motion.tsx"
 
 interface Sealed {
   id: string
   sender: string
   at: number
+  plain: string
   text: string
 }
 /** Encrypts the example for real, so the other side of the switch isn't a drawing of ciphertext. */
@@ -109,48 +28,93 @@ async function seal(): Promise<Sealed[]> {
         id,
         sender: senderId,
         at,
+        plain: body,
         text: btoa(String.fromCharCode(...new Uint8Array(data))),
       }
     }),
   )
 }
 
+const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+const STEPS = 18
+/** The words turn into what they are really sent as. */
+function Sealing({ plain, text }: { plain: string; text: string }) {
+  const [step, setStep] = useState(() => (calm() ? STEPS : 1))
+  useEffect(() => {
+    if (step >= STEPS) return
+    const timer = setTimeout(() => setStep(step + 1), 38)
+    return () => clearTimeout(timer)
+  }, [step])
+  if (step >= STEPS) return text
+  return [...text]
+    .map((letter, index) => {
+      if (index < (step / STEPS) * text.length) return letter
+      const kept = plain[index]
+      return kept && (index * 7 + step * 5) % 11 > step / 2
+        ? kept
+        : GLYPHS[(letter.charCodeAt(0) * 31 + index + step * 17) % GLYPHS.length]
+    })
+    .join("")
+}
+
+/** When each message lands, in milliseconds. The person writing is shown writing. */
+const ARRIVALS = [500, 1300, 2500, 3900, 5100]
+
 export default function Demo() {
   const [server, setServer] = useState(false)
   const [sealed, setSealed] = useState<Sealed[]>([])
+  const [box, seen] = useSeen<HTMLElement>(0.25)
+  const [landed, setLanded] = useState(() => (calm() ? messages.length : 0))
   useEffect(() => void seal().then(setSealed), [])
+  useEffect(() => {
+    if (!seen || landed >= messages.length) return
+    const wait = ARRIVALS[landed]! - (ARRIVALS[landed - 1] ?? 0)
+    const timer = setTimeout(() => setLanded(landed + 1), wait)
+    return () => clearTimeout(timer)
+  }, [seen, landed])
+  const writing = messages[landed]?.senderId === mika.id
   return (
-    <figure>
+    <figure ref={box}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Whose view to show" className="flex rounded-lg border p-1">
+        <Glide role="group" aria-label="Whose view to show" className="flex rounded-lg border p-1">
           {[false, true].map((side) => (
             <button
               key={String(side)}
               type="button"
               aria-pressed={server === side}
-              onClick={() => setServer(side)}
-              className="min-h-11 rounded-md px-4 text-sm text-muted hover:text-text aria-pressed:bg-raised aria-pressed:text-text md:min-h-9"
+              onClick={() => {
+                setServer(side)
+                setLanded(messages.length)
+              }}
+              className="min-h-11 press rounded-md px-4 text-sm text-muted hover:text-text aria-pressed:text-text md:min-h-9"
             >
               {side ? "What the server gets" : "What you see"}
             </button>
           ))}
-        </div>
+        </Glide>
         <figcaption className="text-sm text-muted">
           An example conversation, in the real app.
         </figcaption>
       </div>
-      <div className="flex h-[31rem] overflow-hidden md:h-[27rem] rounded-xl border bg-bg">
-        <div className={`hidden w-72 shrink-0 border-r py-2 ${server ? "" : "md:block"}`} inert>
-          {[chat, club, work].map((item) => (
-            <ConversationRow
-              key={item.id}
-              conversation={item}
-              meId={you.id}
-              open={item === chat}
-              typing={[]}
-              online={item === chat}
-            />
-          ))}
+      <div className="flex h-[34rem] overflow-hidden rounded-xl border bg-bg md:h-[29rem]">
+        <div
+          className={`hidden w-72 shrink-0 border-r p-2 ${server ? "" : "animate-enter md:block"}`}
+          inert
+        >
+          <Glide highlight="rounded-lg bg-surface">
+            {[chat, club, work].map((item) => (
+              <ConversationRow
+                key={item.id}
+                conversation={
+                  item === chat ? { ...chat, last: messages[Math.max(0, landed - 1)]! } : item
+                }
+                meId={you.id}
+                open={item === chat}
+                typing={item === chat && seen && writing ? [mika.id] : []}
+                online={item === chat}
+              />
+            ))}
+          </Glide>
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-14 shrink-0 items-center gap-3 border-b px-5">
@@ -162,7 +126,14 @@ export default function Demo() {
                 <div>
                   <p className="text-sm font-semibold">Mika</p>
                   <p className="flex items-center gap-1.5 text-xs text-muted">
-                    <Lock className="size-3" aria-hidden="true" /> Online
+                    <Lock className="size-3" aria-hidden="true" />
+                    {seen && writing ? (
+                      <span className="flex items-center gap-1.5 text-brand-text">
+                        Typing <Speaking className="h-2.5" />
+                      </span>
+                    ) : (
+                      "Online"
+                    )}
                   </p>
                 </div>
               </>
@@ -178,19 +149,24 @@ export default function Demo() {
                     <p className="text-muted">
                       from {row.sender}, {clock(row.at)}, {row.text.length} characters
                     </p>
-                    <p className="mt-1 line-clamp-2 break-all">{row.text}</p>
+                    <p className="mt-1 line-clamp-2 break-all">
+                      <Sealing plain={row.plain} text={row.text} />
+                    </p>
                   </div>
                 ))
-              : messages.map((item, index) => (
-                  <MessageRow
-                    key={item.id}
-                    conversation={chat}
-                    message={item}
-                    meId={you.id}
-                    first={messages[index - 1]?.senderId !== item.senderId}
-                    replied={messages.find((m) => m.id === item.replyTo)}
-                  />
-                ))}
+              : messages
+                  .slice(0, landed)
+                  .map((item, index) => (
+                    <MessageRow
+                      key={item.id}
+                      conversation={chat}
+                      message={item}
+                      meId={you.id}
+                      arriving
+                      first={messages[index - 1]?.senderId !== item.senderId}
+                      replied={messages.find((m) => m.id === item.replyTo)}
+                    />
+                  ))}
           </div>
         </div>
       </div>

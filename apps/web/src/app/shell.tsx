@@ -7,6 +7,7 @@ import { usePreferences } from "../lib/preferences.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Button, Empty } from "../ui/kit.tsx"
 import { Mark } from "../ui/logo.tsx"
+import { Glide } from "../ui/motion.tsx"
 import { Chat } from "./chat.tsx"
 import { Contacts } from "./contacts.tsx"
 import { NewChat, NewGroup, useContacts } from "./dialogs.tsx"
@@ -94,11 +95,13 @@ export function Shell({ me }: { me: Me }) {
 
   return (
     <div className="flex h-dvh flex-col-reverse overflow-hidden md:flex-row">
-      <nav
+      <Glide
+        role="navigation"
         aria-label="Main"
+        highlight="rounded-lg bg-surface max-md:hidden"
         className={`shrink-0 items-center border-t pb-[env(safe-area-inset-bottom)] md:flex md:w-16 md:flex-col md:border-t-0 md:border-r md:py-3 ${inChat ? "hidden" : "flex"}`}
       >
-        <Mark className="mb-4 hidden w-8 md:block" />
+        <Mark draw className="mb-4 hidden w-8 md:block" />
         <Tab to="/" label="Chats" dot={unread ?? false} active={showsList}>
           <MessageSquare aria-hidden="true" />
         </Tab>
@@ -119,17 +122,17 @@ export function Shell({ me }: { me: Me }) {
           to="/settings/profile"
           aria-label={`Your profile, ${me.displayName}`}
           title={me.displayName}
-          className="mt-auto hidden rounded-full md:block"
+          className="press mt-auto hidden rounded-full hover:scale-110 md:block"
         >
           <Avatar user={me} size="size-9 text-xs" />
         </NavLink>
-      </nav>
+      </Glide>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {connection !== "online" && (
           <p
             role="status"
-            className="flex items-center justify-center gap-2 border-b bg-surface px-4 py-1.5 text-xs text-muted"
+            className="flex animate-enter items-center justify-center gap-2 border-b bg-surface px-4 py-1.5 text-xs text-muted"
           >
             <WifiOff className="size-3.5" aria-hidden="true" />
             {connection === "connecting"
@@ -198,7 +201,7 @@ export function Shell({ me }: { me: Me }) {
 }
 
 const tabStyle = (active: boolean) =>
-  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-lg text-[0.6875rem] transition-colors hover:text-text md:w-14 md:flex-none [&_svg]:size-5 ${active ? "text-text" : "text-muted"}`
+  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 press rounded-lg text-[0.6875rem] font-medium hover:text-text md:w-14 md:flex-none [&_svg]:size-5 ${active ? "text-text" : "text-muted"}`
 
 function Tab({
   to,
@@ -214,11 +217,11 @@ function Tab({
   children: ReactNode
 }) {
   return (
-    <NavLink to={to} className={({ isActive }) => tabStyle(active ?? isActive)}>
+    <NavLink to={to} data-on={active} className={({ isActive }) => tabStyle(active ?? isActive)}>
       <span className="relative">
         {children}
         {dot && (
-          <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-brand">
+          <span className="absolute -top-0.5 -right-1 size-2 animate-land rounded-full bg-brand">
             <span className="sr-only">New</span>
           </span>
         )}
@@ -241,7 +244,7 @@ function Resizer() {
       aria-valuemin={260}
       aria-valuemax={460}
       tabIndex={0}
-      className="relative hidden w-px shrink-0 cursor-col-resize bg-line after:absolute after:inset-y-0 after:-inset-x-1.5 hover:bg-muted md:block"
+      className="relative hidden w-px shrink-0 cursor-col-resize bg-line transition-colors after:absolute after:inset-y-0 after:-inset-x-1.5 hover:bg-brand md:block"
       onKeyDown={(event) => {
         if (event.key === "ArrowLeft") resize(listWidth - 20)
         if (event.key === "ArrowRight") resize(listWidth + 20)

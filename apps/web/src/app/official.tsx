@@ -25,7 +25,7 @@ export function OfficialRow() {
     <Link
       to="/official"
       aria-current={open ? "page" : undefined}
-      className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface aria-[current]:bg-surface"
+      className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-surface/60"
     >
       <Avatar user={sender} size="size-11 text-sm" />
       <span className="min-w-0 flex-1">
@@ -38,7 +38,7 @@ export function OfficialRow() {
             {last.body}
           </span>
           {unread > 0 && (
-            <span className="min-w-5 shrink-0 rounded-full bg-brand px-1.5 text-center text-xs leading-5 font-medium text-[#09090b]">
+            <span className="min-w-5 shrink-0 rounded-full animate-bump bg-brand px-1.5 text-center text-xs leading-5 font-medium text-on-brand">
               {unread}
               <span className="sr-only"> unread</span>
             </span>
@@ -96,7 +96,11 @@ export function Official() {
               const at = Date.parse(message.at)
               const before = messages[index - 1]
               return (
-                <li key={message.id}>
+                <li
+                  key={message.id}
+                  className="animate-rise"
+                  style={{ "--i": index } as React.CSSProperties}
+                >
                   {(!before || !sameDay(at, Date.parse(before.at))) && (
                     <p className="py-3 text-center text-xs text-muted">{dayLabel(at)}</p>
                   )}

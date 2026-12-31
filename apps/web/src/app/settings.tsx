@@ -18,6 +18,7 @@ import { attempt, client, messageOf, toast } from "../lib/client.ts"
 import { useFingerprint } from "../lib/fingerprint.ts"
 import { exact, fileSize } from "../lib/format.ts"
 import { download, squareAvatar } from "../lib/media.ts"
+import { chat, messages, you } from "../lib/example.ts"
 import { usePreferences, type Preferences } from "../lib/preferences.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Badges } from "../ui/badges.tsx"
@@ -32,9 +33,12 @@ import {
   Toggle,
 } from "../ui/kit.tsx"
 import { Wordmark } from "../ui/logo.tsx"
+import { AccentPicker, StyleSelects, ThemeSelect } from "../ui/look.tsx"
+import { Glide } from "../ui/motion.tsx"
 import { PasswordDialog } from "../ui/password-dialog.tsx"
 import { CodeList } from "./auth.tsx"
 import { Confirm } from "./info.tsx"
+import { MessageRow } from "./message.tsx"
 
 const SECTIONS = [
   ["profile", "Profile", UserRound, Profile],
@@ -61,24 +65,26 @@ export function SettingsScreen({ me }: { me: Me }) {
         className={`w-full shrink-0 overflow-y-auto p-3 md:block md:w-72 md:border-r ${section ? "hidden" : ""}`}
       >
         <h1 className="px-3 py-2 text-lg font-semibold">Settings</h1>
-        <ul>
-          {SECTIONS.map(([id, label, Icon]) => (
-            <li key={id}>
-              <Link
-                to={`/settings/${id}`}
-                aria-current={active?.[0] === id ? "page" : undefined}
-                className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted hover:text-text aria-[current]:bg-surface aria-[current]:text-text md:min-h-10"
-              >
-                <Icon className="size-[1.125rem]" aria-hidden="true" />
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Glide highlight="rounded-lg bg-surface">
+          <ul>
+            {SECTIONS.map(([id, label, Icon]) => (
+              <li key={id}>
+                <Link
+                  to={`/settings/${id}`}
+                  aria-current={active?.[0] === id ? "page" : undefined}
+                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 press text-sm text-muted hover:text-text aria-[current]:text-text md:min-h-10"
+                >
+                  <Icon className="size-[1.125rem]" aria-hidden="true" />
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Glide>
       </nav>
       {active && Panel && (
         <div className={`min-w-0 flex-1 overflow-y-auto ${section ? "" : "hidden md:block"}`}>
-          <div className="max-w-2xl px-5 py-5 md:px-10">
+          <div key={active[0]} className="max-w-2xl animate-enter px-5 py-5 md:px-10">
             <header className="mb-5 flex items-center gap-1">
               <IconButton
                 label="Back to settings"
@@ -87,7 +93,7 @@ export function SettingsScreen({ me }: { me: Me }) {
               >
                 <ArrowLeft aria-hidden="true" />
               </IconButton>
-              <h2 className="text-lg font-semibold">{active[1]}</h2>
+              <h2 className="text-xl font-semibold tracking-tight">{active[1]}</h2>
             </header>
             <Panel me={me} />
           </div>
@@ -501,22 +507,36 @@ function Notifications() {
   )
 }
 
+/** The same rows as in a real chat, so what you see here is what you get. */
+const Preview = () => (
+  <div
+    inert
+    aria-hidden="true"
+    className="sticky top-0 z-10 mb-3 overflow-hidden rounded-xl border bg-bg py-3"
+  >
+    {messages.slice(1, 4).map((message, index) => (
+      <MessageRow
+        key={message.id}
+        conversation={chat}
+        message={message}
+        meId={you.id}
+        first={index !== 0}
+        arriving={false}
+      />
+    ))}
+    <p className="px-5 pt-3 text-xl">😀 🥰 😭 🔥 🎉 🐱</p>
+  </div>
+)
+
 function Appearance() {
   const preferences = usePreferences()
   const { set } = preferences
   return (
     <div className="divide-y">
-      <Select
-        label="Theme"
-        options={[
-          ["dark", "Dark"],
-          ["amoled", "Black (AMOLED)"],
-          ["light", "Light"],
-          ["system", "Same as system"],
-        ]}
-        value={preferences.theme}
-        onChange={(event) => set({ theme: event.target.value as Preferences["theme"] })}
-      />
+      <Preview />
+      <ThemeSelect />
+      <AccentPicker />
+      <StyleSelects />
       <Select
         label="Density"
         options={[

@@ -17,6 +17,7 @@ import { usePreferences } from "../lib/preferences.ts"
 import { EmojiPicker } from "../ui/emoji-picker.tsx"
 import { Avatar } from "../ui/avatar.tsx"
 import { Name } from "../ui/badges.tsx"
+import { Speaking } from "../ui/motion.tsx"
 import { IconButton } from "../ui/kit.tsx"
 
 interface Pending {
@@ -254,7 +255,7 @@ export function Composer({
         </ul>
       )}
       {context && (
-        <div className="flex items-center gap-3 border-b py-1 pr-2 pl-5 text-sm">
+        <div className="flex animate-enter items-center gap-3 border-b py-1 pr-2 pl-5 text-sm">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-brand-text">
               {editing ? "Editing" : `Replying to ${nameIn(conversation, context.senderId, meId)}`}
@@ -275,7 +276,7 @@ export function Composer({
       {pending.length > 0 && (
         <ul className="max-h-48 overflow-y-auto border-b px-3 py-1">
           {pending.map((item) => (
-            <li key={item.key} className="flex items-center gap-3 py-1 text-sm">
+            <li key={item.key} className="flex animate-enter items-center gap-3 py-1 text-sm">
               <div className="min-w-0 flex-1 pl-2">
                 <p className="truncate">{item.file.name}</p>
                 <p className={`text-xs ${item.error ? "text-danger" : "text-muted"}`}>
@@ -344,7 +345,7 @@ export function Composer({
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          className="max-h-[35dvh] min-h-11 min-w-0 flex-1 resize-none rounded-lg bg-surface px-3 py-2.5 text-base leading-normal placeholder:text-muted md:min-h-10 md:text-sm"
+          className="max-h-[35dvh] min-h-11 min-w-0 flex-1 resize-none rounded-lg border bg-surface px-3 py-2.5 transition-colors hover:border-muted/50 focus:border-muted text-base leading-normal placeholder:text-muted md:min-h-10 md:text-sm"
         />
         <EmojiPicker onPick={(emoji) => insert(emoji)}>
           <IconButton label="Emoji">
@@ -356,7 +357,7 @@ export function Composer({
             label={editing ? "Save" : "Send"}
             onClick={() => void send()}
             disabled={!canSend}
-            className="!bg-brand !text-[#09090b] hover:!bg-[#e11d48] hover:!text-white"
+            className="animate-bump !bg-brand !text-on-brand hover:!bg-brand-hover"
           >
             <SendHorizontal aria-hidden="true" />
           </IconButton>
@@ -445,7 +446,7 @@ function Recorder({
   return (
     <div className="flex items-center gap-1" role="group" aria-label="Recording">
       <span className="flex items-center gap-2 px-2 text-sm tabular-nums">
-        <span className="size-2 rounded-full bg-brand" aria-hidden="true" />
+        <Speaking className="h-4 text-brand-text" />
         {duration(seconds)}
       </span>
       <IconButton label="Discard recording" onClick={() => finish(false)}>
@@ -454,7 +455,7 @@ function Recorder({
       <IconButton
         label="Send voice message"
         onClick={() => finish(true)}
-        className="!bg-brand !text-[#09090b]"
+        className="animate-bump !bg-brand !text-on-brand hover:!bg-brand-hover"
       >
         <SendHorizontal aria-hidden="true" />
       </IconButton>

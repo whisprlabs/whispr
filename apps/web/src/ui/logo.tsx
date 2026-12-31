@@ -1,5 +1,5 @@
 /** A "w" as a sound wave, settling into the full stop of the wordmark. */
-export function Mark({ className = "size-8" }: { className?: string }) {
+export function Mark({ className = "size-8", draw }: { className?: string; draw?: boolean }) {
   return (
     <svg viewBox="8 12 52 40" className={className} aria-hidden="true">
       <path
@@ -9,8 +9,19 @@ export function Mark({ className = "size-8" }: { className?: string }) {
         strokeWidth="6"
         strokeLinecap="round"
         strokeLinejoin="round"
+        {...(draw && { pathLength: 1, className: "animate-draw" })}
       />
-      <circle cx="52.5" cy="43.5" r="4.5" fill="#f43f5e" />
+      <circle
+        cx="52.5"
+        cy="43.5"
+        r="4.5"
+        fill="var(--brand)"
+        className={
+          draw
+            ? "animate-land [animation-delay:800ms] [animation-fill-mode:backwards] [transform-box:fill-box] [transform-origin:center]"
+            : ""
+        }
+      />
     </svg>
   )
 }

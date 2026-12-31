@@ -169,7 +169,7 @@ export function PeoplePicker({
               }
               trailing={
                 <span
-                  className={`grid size-5 place-items-center rounded border ${on ? "border-brand bg-brand text-[#09090b]" : "border-muted"}`}
+                  className={`grid size-5 place-items-center rounded border ${on ? "border-brand bg-brand text-on-brand" : "border-muted"}`}
                 >
                   {on && <Check className="size-4" aria-hidden="true" />}
                 </span>

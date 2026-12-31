@@ -5,6 +5,7 @@ import { useFingerprint } from "../lib/fingerprint.ts"
 import { download } from "../lib/media.ts"
 import { Button, Field } from "../ui/kit.tsx"
 import { Mark, Wordmark } from "../ui/logo.tsx"
+import { Voice } from "../ui/motion.tsx"
 import { PasswordDialog } from "../ui/password-dialog.tsx"
 
 type Mode = "login" | "register" | "recover"
@@ -87,7 +88,7 @@ export function AuthScreen() {
           {mode === "login" && "This device gets its own keys, separate from your others."}
           {mode === "recover" && "This signs out every other device and uses up the code."}
         </p>
-        <form key={mode} onSubmit={submit} className="space-y-4">
+        <form key={mode} onSubmit={submit} className="animate-enter space-y-4">
           <Field
             label="Username"
             name="username"
@@ -132,7 +133,7 @@ export function AuthScreen() {
             }
           />
           {error && (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" key={error} className="animate-shake text-sm text-danger">
               {error}
             </p>
           )}
@@ -150,8 +151,9 @@ export function AuthScreen() {
           )}
         </div>
       </main>
-      <aside className="hidden flex-col justify-between border-l bg-surface p-12 lg:flex">
-        <Mark className="w-28" />
+      <aside className="hidden flex-col justify-between overflow-hidden border-l bg-surface p-12 lg:flex">
+        <Mark draw className="w-28" />
+        <Voice className="mr-3 h-44 w-full text-text" />
         <div className="max-w-md space-y-4">
           <p className="text-3xl font-medium tracking-tight">
             Private by design, not by permission.
@@ -180,8 +182,10 @@ export function CodeList({ codes }: { codes: string[] }) {
   return (
     <>
       <ul className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border bg-surface p-4 font-mono text-sm">
-        {codes.map((code) => (
-          <li key={code}>{code}</li>
+        {codes.map((code, index) => (
+          <li key={code} className="animate-rise" style={{ "--i": index } as React.CSSProperties}>
+            {code}
+          </li>
         ))}
       </ul>
       <div className="flex gap-2">
