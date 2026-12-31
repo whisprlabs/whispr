@@ -1,62 +1,112 @@
 /**
- * Drives the real Windows app. Build it for the test server first, then point WHISPR_APP at it:
- * WHISPR_SERVER=http://localhost:4610 WHISPR_APP_ID=org.whisprlabs.test pnpm --filter @whispr/native app
+ * Drives the real apps. Build one for the test server first, then point WHISPR_APP at it.
+ * Windows: WHISPR_SERVER=http://localhost:4610 WHISPR_APP_ID=org.whisprlabs.test pnpm --filter @whispr/native app
+ * Android: WHISPR_SERVER=http://localhost:4610 pnpm --filter @whispr/native app android --debug
+ * The second needs a running emulator, and removes Whispr from it.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process"
-import { existsSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, expect, test, type Page } from "@playwright/test"
 import { PASSWORD, connect, said, signUp, watch, write } from "./helpers.ts"
 
-const exe = process.env.WHISPR_APP
+const file = process.env.WHISPR_APP
+const android = file?.endsWith(".apk") ?? false
+const system = android ? "Android" : "Windows"
 const PORT = 9333
-const folders = [process.env.APPDATA, process.env.LOCALAPPDATA].map((root) =>
-  join(root ?? "", "org.whisprlabs.test"),
-)
+
+interface Device {
+  install: () => void
+  start: () => void
+  /** Killed, not closed: what counts is what already reached the disk. */
+  kill: () => Promise<void> | void
+  database: () => Buffer
+  remove: () => void
+}
+
 let running: ChildProcess | undefined
+const powershell = (command: string) =>
+  spawnSync("powershell", ["-NoProfile", "-Command", command]).stdout.toString().trim()
+
+function windows(): Device {
+  const folders = [process.env.APPDATA, process.env.LOCALAPPDATA].map((root) =>
+    join(root ?? "", "org.whisprlabs.test"),
+  )
+  const forget = () => {
+    for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
+  }
+  return {
+    install: forget,
+    start: () => {
+      const WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${PORT}`
+      running = spawn(file!, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS } })
+    },
+    kill: async () => {
+      const gone = new Promise((resolve) => running?.once("exit", resolve))
+      if (running?.kill()) await gone
+      running = undefined
+    },
+    database: () => readFileSync(join(folders[0]!, "whispr.db")),
+    remove: forget,
+  }
+}
+
+function phone(): Device {
+  const id = "org.whisprlabs.whispr"
+  const adb = (...args: string[]) => {
+    const { status, stdout, stderr } = spawnSync("adb", args, { maxBuffer: 1e8 })
+    if (status !== 0) throw new Error(`adb ${args.join(" ")}: ${stderr.toString()}`)
+    return stdout
+  }
+  const remove = () => void spawnSync("adb", ["uninstall", id])
+  return {
+    install: () => {
+      remove()
+      adb("install", file!)
+      // Inside the emulator, localhost is the emulator.
+      adb("reverse", "tcp:4610", "tcp:4610")
+    },
+    start: () => adb("shell", "am", "start", "-W", "-n", `${id}/.MainActivity`),
+    kill: () => void adb("shell", "am", "force-stop", id),
+    database: () => adb("exec-out", "run-as", id, "cat", "whispr.db"),
+    remove,
+  }
+}
+const device = android ? phone() : windows()
 
 async function launch(problems: string[]): Promise<Page> {
-  const env = {
-    ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-  }
-  running = spawn(exe!, { env })
+  device.start()
   let page: Page | undefined
   await expect(async () => {
+    if (android) {
+      const pid = spawnSync("adb", ["shell", "pidof", "org.whisprlabs.whispr"]).stdout
+      const socket = `localabstract:webview_devtools_remote_${pid.toString().trim()}`
+      spawnSync("adb", ["forward", `tcp:${PORT}`, socket])
+    }
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)
     page = browser
       .contexts()[0]!
       .pages()
       .find((p) => p.url().startsWith("https://tauri.localhost"))
     expect(page).toBeDefined()
-  }).toPass({ timeout: 20_000 })
+  }).toPass({ timeout: 40_000 })
   watch(page!, problems)
   return page!
-}
-async function quit() {
-  const gone = new Promise((resolve) => running?.once("exit", resolve))
-  if (running?.kill()) await gone
-  running = undefined
-}
-const powershell = (command: string) =>
-  spawnSync("powershell", ["-NoProfile", "-Command", command]).stdout.toString().trim()
-const forget = () => {
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
 }
 
 // A recording can't be saved for an app that gets killed halfway.
 test.use({ trace: "off" })
 
-test.describe("the Windows app", () => {
-  test.skip(!exe || !existsSync(exe), "WHISPR_APP isn't set")
-  test.beforeAll(forget)
+test.describe(`the ${system} app`, () => {
+  test.skip(!file || !existsSync(file), "WHISPR_APP isn't set")
+  test.beforeAll(device.install)
   test.afterAll(async () => {
-    await quit()
-    forget()
+    await device.kill()
+    device.remove()
   })
 
   test("takes over from the browser and keeps everything after a restart", async ({ browser }) => {
-    test.setTimeout(120_000)
+    test.setTimeout(android ? 300_000 : 120_000)
     const problems: string[] = []
     const ann = await signUp(browser, "Ann")
     const ben = await signUp(browser, "Ben")
@@ -82,10 +132,12 @@ test.describe("the Windows app", () => {
     await ben.page.getByRole("link", { name: "Data and storage" }).click()
     await ben.page.getByRole("button", { name: "Move to an app" }).click()
     const dialog = ben.page.getByRole("dialog")
-    await expect(dialog.getByText("Windows app")).toBeVisible()
+    await expect(dialog.getByText(`${system} app`)).toBeVisible()
     await expect(dialog.getByText(code!)).toBeVisible()
     await dialog.getByRole("button", { name: "Codes match, move" }).click()
-    await expect(dialog.getByText(/^Moved \d+ messages? to Windows app/)).toBeVisible({
+    await expect(
+      dialog.getByText(new RegExp(`^Moved \\d+ messages? to ${system} app`)),
+    ).toBeVisible({
       timeout: 30_000,
     })
     await dialog.getByRole("button", { name: "Sign out of this browser" }).click()
@@ -97,8 +149,7 @@ test.describe("the Windows app", () => {
     await write(app, "hello from the app")
     await expect(said(ann.page, "hello from the app")).toBeVisible()
 
-    // Killed, not closed: what counts is what already reached the disk.
-    await quit()
+    await device.kill()
     await write(ann.page, "sent while it was closed")
     app = await launch(problems)
     await app.getByRole("button", { name: /Ann/ }).first().click()
@@ -109,23 +160,42 @@ test.describe("the Windows app", () => {
     ]) {
       await expect(said(app, text)).toBeVisible()
     }
-    // Closing only hides the window. Messages keep coming, and starting it again brings it back.
-    // By title, because the app also has a helper window that always counts as visible.
-    await app.getByRole("link", { name: "Settings" }).click()
-    await app.getByRole("link", { name: "Notifications" }).click()
-    await app.getByRole("switch", { name: "Notify me about new messages" }).click()
-    await app.getByRole("link", { name: "Chats" }).click()
-    await app.getByRole("button", { name: /Ann/ }).first().click()
-    const visible = () =>
-      powershell(`(Get-Process -Id ${running!.pid}).MainWindowTitle -eq "Whispr"`)
-    expect(visible()).toBe("True")
-    powershell(`(Get-Process -Id ${running!.pid}).CloseMainWindow()`)
-    await expect.poll(visible).toBe("False")
-    await write(ann.page, "sent to the tray")
-    await expect(said(app, "sent to the tray")).toBeVisible()
-    const second = spawn(exe!)
-    await new Promise((resolve) => second.once("exit", resolve))
-    await expect.poll(visible).toBe("True")
+    if (android) {
+      // What the phone really shows, bars and keyboard included.
+      const screen = (name: string) => {
+        const picture = spawnSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1e8 }).stdout
+        mkdirSync("test-results", { recursive: true })
+        writeFileSync(`test-results/android-${name}.png`, picture)
+      }
+      screen("chat")
+      await app.getByRole("textbox", { name: "Message", exact: true }).click()
+      await app.waitForTimeout(1500)
+      screen("keyboard")
+      const back = () => spawnSync("adb", ["shell", "input", "keyevent", "KEYCODE_BACK"])
+      const keyboard = spawnSync("adb", ["shell", "dumpsys", "input_method"]).stdout
+      if (keyboard.includes("mInputShown=true")) back()
+      // The phone's own back button goes from the conversation to the list, not out of the app.
+      back()
+      await expect(app.getByRole("textbox", { name: "Search people and messages" })).toBeVisible()
+    } else {
+      // Closing only hides the window. Messages keep coming, and starting it again brings it back.
+      // By title, because the app also has a helper window that always counts as visible.
+      await app.getByRole("link", { name: "Settings" }).click()
+      await app.getByRole("link", { name: "Notifications" }).click()
+      await app.getByRole("switch", { name: "Notify me about new messages" }).click()
+      await app.getByRole("link", { name: "Chats" }).click()
+      await app.getByRole("button", { name: /Ann/ }).first().click()
+      const visible = () =>
+        powershell(`(Get-Process -Id ${running!.pid}).MainWindowTitle -eq "Whispr"`)
+      expect(visible()).toBe("True")
+      powershell(`(Get-Process -Id ${running!.pid}).CloseMainWindow()`)
+      await expect.poll(visible).toBe("False")
+      await write(ann.page, "sent to the tray")
+      await expect(said(app, "sent to the tray")).toBeVisible()
+      const second = spawn(file!)
+      await new Promise((resolve) => second.once("exit", resolve))
+      await expect.poll(visible).toBe("True")
+    }
 
     // The file moved along, so it opens without the server.
     const stored = await app.evaluate(async () => {
@@ -136,7 +206,7 @@ test.describe("the Windows app", () => {
     })
     expect(stored).toHaveLength(1)
 
-    const database = readFileSync(join(folders[0]!, "whispr.db"))
+    const database = device.database()
     expect(database.subarray(0, 15).toString()).toBe("SQLite format 3")
     for (const secret of ["written in the browser", "a file from before", "hello from the app"]) {
       expect(database.includes(secret)).toBe(false)

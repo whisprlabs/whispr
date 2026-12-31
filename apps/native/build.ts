@@ -1,6 +1,7 @@
 /**
  * Builds the installers for one server: WHISPR_SERVER=https://chat.example.org pnpm app
- * Add "android" for the Android app. The results and the list the website reads land in out/.
+ * Add "android" for the Android app, which needs a signing key: WHISPR_SIGNING, see the README.
+ * "android --debug" makes a copy for the tests instead. The results and the list the website reads land in out/.
  */
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -10,11 +11,16 @@ import { join } from "node:path"
 const here = import.meta.dirname
 const web = join(here, "../web")
 const android = process.argv.includes("android")
+const debug = process.argv.includes("--debug")
 const { version } = JSON.parse(readFileSync(join(web, "package.json"), "utf8")) as {
   version: string
 }
 if (!process.env.WHISPR_SERVER) {
   console.error("Set WHISPR_SERVER to the address of your server, like https://chat.example.org")
+  process.exit(1)
+}
+if (android && !debug && !process.env.WHISPR_SIGNING) {
+  console.error("Set WHISPR_SIGNING to your signing file. Phones refuse apps without a signature.")
   process.exit(1)
 }
 const server = new URL(process.env.WHISPR_SERVER).origin
@@ -47,16 +53,26 @@ const config = {
     },
   },
 }
-const command = android ? ["android", "build", "--apk"] : ["build"]
+// Phones are aarch64 or armv7. Emulators on a PC are x86_64.
+const chips = debug ? ["x86_64"] : ["aarch64", "armv7", "x86_64"]
+const command = android
+  ? ["android", "build", "--apk", ...(debug ? ["--debug"] : []), "--target", ...chips]
+  : ["build"]
 run(here, "node_modules/@tauri-apps/cli/tauri.js", [...command, "--config", JSON.stringify(config)])
 
 const folder = android
-  ? join(here, "gen/android/app/build/outputs/apk/universal/release")
+  ? join(here, "gen/android/app/build/outputs/apk/universal", debug ? "debug" : "release")
   : join(target, "release/bundle/nsis")
 const built = readdirSync(folder).find((name) =>
-  android ? name.endsWith("-release.apk") : name.includes(`_${version}_`) && name.endsWith(".exe"),
+  android
+    ? name.endsWith(debug ? "-debug.apk" : "-release.apk")
+    : name.includes(`_${version}_`) && name.endsWith(".exe"),
 )
 if (!built) throw new Error(`No installer in ${folder}`)
+if (debug) {
+  console.log(`\n  ${join(folder, built)}\n`)
+  process.exit()
+}
 const data = readFileSync(join(folder, built))
 const file = `whispr-${version}.${android ? "apk" : "exe"}`
 

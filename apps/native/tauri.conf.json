@@ -34,6 +34,7 @@
     "license": "AGPL-3.0-only",
     "category": "SocialNetworking",
     "shortDescription": "Private messaging, on your own device",
+    "android": { "minSdkVersion": 26 },
     "windows": { "nsis": { "installMode": "currentUser" } }
   }
 }
