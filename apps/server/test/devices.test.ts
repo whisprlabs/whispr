@@ -16,6 +16,14 @@ afterAll(async () => {
 const arrives = (at: Browser, id: string) =>
   until(() => at.client.message(id), `message on ${at.client.me?.username}`)
 
+/** A stopped client can still finish one save, which would bring the group back. */
+const loseGroup = (person: Browser, chat: string) =>
+  until(async () => {
+    await person.store.write({ delete: [`group:${chat}`] })
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    return (await person.store.get(`group:${chat}`)) === undefined
+  }, "the group to stay lost")
+
 describe("several devices", () => {
   it("gives a new device nothing until it is approved, then everything after that", async () => {
     const phone = await browser().register("multi")
@@ -107,7 +115,7 @@ describe("several devices", () => {
     const b = await browser().register("amnesia_friend")
     const chat = await befriend(a, b)
     a.client.stop()
-    await a.store.write({ delete: [`group:${chat}`] })
+    await loseGroup(a, chat)
     const reopened = browser(a.store)
     reopened.cookie = a.cookie
     await reopened.client.restore()
@@ -125,7 +133,7 @@ describe("several devices", () => {
     const chat = await befriend(a, b)
     b.client.stop()
     a.client.stop()
-    await a.store.write({ delete: [`group:${chat}`] })
+    await loseGroup(a, chat)
     const reopened = browser(a.store)
     reopened.cookie = a.cookie
     await reopened.client.restore()

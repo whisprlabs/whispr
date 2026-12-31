@@ -40,6 +40,7 @@ import {
   type MlsContext,
   type Proposal,
 } from "ts-mls"
+import { fillGaps } from "./old-browsers.ts"
 
 /** Mandatory-to-implement suite from RFC 9420. Fixed on purpose: no negotiation, no downgrade. */
 export const CIPHERSUITE = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519"
@@ -74,7 +75,7 @@ const text = new TextEncoder()
 const fromUtf8 = new TextDecoder("utf-8", { fatal: true })
 
 let suite: Promise<CiphersuiteImpl> | undefined
-const cipherSuite = () => (suite ??= getCiphersuiteImpl(CIPHERSUITE))
+const cipherSuite = () => (suite ??= getCiphersuiteImpl(CIPHERSUITE).then(fillGaps))
 
 export class CryptoError extends Error {
   override name = "CryptoError"

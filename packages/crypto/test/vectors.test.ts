@@ -18,6 +18,7 @@ import {
   unsafeTestingAuthenticationService,
   wireformats,
 } from "ts-mls"
+import { fillGaps } from "../src/old-browsers.ts"
 import { CIPHERSUITE } from "../src/index.ts"
 
 interface Vector {
@@ -42,7 +43,7 @@ for (const [suite, vectors] of Object.entries(suites)) {
       { timeout: 60_000 },
       async (_index, vector) => {
         const context = {
-          cipherSuite: await getCiphersuiteImpl(CIPHERSUITE),
+          cipherSuite: await getCiphersuiteImpl(CIPHERSUITE).then(fillGaps),
           authService: unsafeTestingAuthenticationService,
           externalPsks: Object.fromEntries(
             vector.external_psks.map((p) => [bytesToBase64(hex(p.psk_id)), hex(p.psk)]),

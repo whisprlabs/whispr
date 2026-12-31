@@ -19,6 +19,8 @@ Decided before implementation, December 2026.
 
 The suite is fixed in code. There is no negotiation, so there is nothing to downgrade.
 
+Chrome has X25519 only from version 133 and Ed25519 from 137, and older WebViews are common on phones and Android emulators. Where one is missing, `packages/crypto/src/old-browsers.ts` runs the same algorithm in JavaScript with `@noble/curves` or `@hpke/dhkem-x25519`. The test vectors and group tests run both ways.
+
 ## Trade-offs
 
 - **`ts-mls` has not been independently audited.** Neither has Whispr. This is the biggest open risk in the project.
