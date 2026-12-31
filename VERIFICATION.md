@@ -1,6 +1,6 @@
 # Verification
 
-Run on 31 December 2026, on Windows 11 with Node 26.12, pnpm 12.31 and Chrome. Except for the load test, the checks ran on a fresh clone.
+Run on 31 December 2026, on Windows 11 with Node 26.12, pnpm 12.31 and Chrome. Except for the load test, the checks ran on a fresh clone. Docker and Redis were checked by [CI](https://github.com/whisprlabs/whispr/actions/runs/52962235797) on Linux.
 
 ## Setup
 
@@ -23,8 +23,9 @@ Run on 31 December 2026, on Windows 11 with Node 26.12, pnpm 12.31 and Chrome. E
 | Load                                           | `node apps/server/test/load.ts http://localhost:4610 20 15`     | Every message arrives              | 1460 of 1460 at 97 per second. Median 56 ms, p95 69 ms, send to decrypted | PASS    |
 | Types, lint, format                            | `pnpm typecheck && pnpm lint && pnpm format:check`              | Clean                              | Clean                                                                     | PASS    |
 | Dependencies                                   | `pnpm audit --prod --audit-level high`                          | Nothing high or critical           | One moderate and one low, both in `glob` through `@fastify/static`        | PASS    |
-| Several server processes through Redis         | CI, `test` job with Redis                                       | Same tests pass                    | No Redis on the test machine                                              | NOT RUN |
-| Docker image and Compose file                  | CI, `docker` job                                                | Healthy, serves the page           | No Docker on the test machine                                             | NOT RUN |
+| Events and presence through Redis              | CI, `test` job with Redis                                       | Same tests pass                    | 41 of 41. The first run failed and exposed a shutdown bug, now fixed      | PASS    |
+| Docker image and Compose file                  | CI, `docker` job                                                | Healthy, serves the page           | Healthy, page served                                                      | PASS    |
+| Several server processes at once               |                                                                 | Messages cross between them        | Not tried. The Redis tests use one process                                | NOT RUN |
 | Firefox, Safari, real phones                   |                                                                 |                                    |                                                                           | NOT RUN |
 | Independent security review                    |                                                                 |                                    |                                                                           | NOT RUN |
 
