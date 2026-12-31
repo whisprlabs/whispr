@@ -127,7 +127,18 @@ test("groups: create, mention, add nobody twice, remove", async ({ browser }) =>
     .getByRole("list", { name: "Contacts" })
     .getByRole("button", { name: "Kai" })
     .click()
+  // Typing right after the dialog closes must never land in the conversation behind it.
+  const strayed = await mika.page.evaluateHandle(() => {
+    const seen = { any: false }
+    const old = document.querySelector("textarea[aria-label=Message]")!
+    new MutationObserver(() => {
+      if (old.isConnected && !document.querySelector("[role=dialog]")) seen.any = true
+    }).observe(document, { subtree: true, childList: true, attributes: true })
+    return seen
+  })
   await mika.page.getByRole("button", { name: "Create group with 2 people" }).click()
+  await expect(mika.page.getByRole("heading", { name: "Film club" })).toBeVisible()
+  expect(await strayed.jsonValue()).toEqual({ any: false })
   await write(mika.page, "whose turn is it")
   for (const { page } of [ren, kai]) {
     await page.getByRole("link", { name: /Chats/ }).click()

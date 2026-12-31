@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import type { Writable } from "node:stream"
 import cookie from "@fastify/cookie"
 import helmet from "@fastify/helmet"
@@ -7,7 +8,7 @@ import websocket from "@fastify/websocket"
 import { connect, migrateDatabase } from "@whispr/database"
 import type { ApiErrorBody } from "@whispr/protocol"
 import { sql } from "drizzle-orm"
-import Fastify, { LogController, type FastifyError } from "fastify"
+import Fastify, { LogController, type FastifyError, type FastifyReply } from "fastify"
 import { ZodError } from "zod"
 import { authenticate } from "./auth.ts"
 import { BlobStore } from "./blob-store.ts"
@@ -143,6 +144,13 @@ export async function buildApp(config: Config, logStream?: Writable) {
   )
 
   if (config.WEB_DIR && existsSync(config.WEB_DIR)) {
+    const home = readFileSync(join(config.WEB_DIR, "index.html"), "utf8").replace(
+      'content="/preview.png"',
+      `content="${config.ORIGIN}/preview.png"`,
+    )
+    const sendHome = (reply: FastifyReply) =>
+      reply.type("text/html; charset=utf-8").header("cache-control", "no-cache").send(home)
+    for (const path of ["/", "/index.html"]) app.get(path, (_request, reply) => sendHome(reply))
     await app.register(serveStatic, {
       root: config.WEB_DIR,
       cacheControl: false,
@@ -160,7 +168,7 @@ export async function buildApp(config: Config, logStream?: Writable) {
       // Each single-page app owns the paths beneath it.
       const page = /^\/(app|admin)(\/|$)/.exec(path)?.[1]
       if (page) return reply.sendFile(`${page}/index.html`)
-      return reply.sendFile("index.html")
+      return sendHome(reply)
     })
   }
 

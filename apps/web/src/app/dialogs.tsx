@@ -2,7 +2,7 @@ import type { PublicUser } from "@whispr/protocol"
 import type { Conversation, LocalMessage } from "@whispr/sdk"
 import { useQuery } from "@tanstack/react-query"
 import { Check, Search } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { startTransition, useEffect, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
 import { peerOf, titleOf } from "../lib/format.ts"
@@ -42,8 +42,11 @@ export function NewChat({
     try {
       const user = await find()
       const id = await client.open({ kind: "dm", userId: user.id })
-      onClose()
-      void navigate(`/c/${id}`)
+      // Together, so that the conversation behind the dialog never catches what is typed next.
+      startTransition(() => {
+        onClose()
+        void navigate(`/c/${id}`)
+      })
     } catch (cause) {
       setError(messageOf(cause))
       setBusy(false)
@@ -205,8 +208,11 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
                 description: String(form.get("description")).trim(),
               },
             )
-            onClose()
-            void navigate(`/c/${id}`)
+            // Together, so that the conversation behind the dialog never catches what is typed next.
+            startTransition(() => {
+              onClose()
+              void navigate(`/c/${id}`)
+            })
           } catch (cause) {
             setError(messageOf(cause))
             setBusy(false)

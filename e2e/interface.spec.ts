@@ -57,6 +57,17 @@ for (const [size, options] of [
   })
 }
 
+test("shared links show a picture, by its full address", async ({ request, baseURL }) => {
+  for (const path of ["/", "/features", "/index.html"]) {
+    const html = await (await request.get(path)).text()
+    expect(html, path).toContain(`property="og:image" content="${baseURL}/preview.png"`)
+  }
+  const picture = await request.get("/preview.png")
+  expect(picture.headers()["content-type"]).toBe("image/png")
+  const bytes = await picture.body()
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630])
+})
+
 test("the example switches to what the server gets", async ({ page }) => {
   await page.goto("/")
   await expect(page.getByText("are you still up for saturday?")).toBeVisible()
