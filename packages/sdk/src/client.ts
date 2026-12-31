@@ -106,6 +106,7 @@ export class WhisprClient {
   #syncing: Promise<void> | null = null
   #retryTimer: ReturnType<typeof setTimeout> | undefined
   #retryDelay = RETRY_MS
+  #running = false
   #noticeCount = 0
 
   constructor(transport: Transport, store: Store) {
@@ -226,11 +227,13 @@ export class WhisprClient {
   }
 
   start() {
+    this.#running = true
     this.#socket.start()
     clearInterval(this.#expiryTimer)
     this.#expiryTimer = setInterval(() => void this.#expire(), 1000)
   }
   stop() {
+    this.#running = false
     this.#socket.stop()
     clearTimeout(this.#retryTimer)
     this.#retryTimer = undefined
@@ -281,10 +284,13 @@ export class WhisprClient {
     await this.#store.write({ set: { me: this.me } })
     this.#emit("account", undefined)
   }
-  async updateMe(change: Parameters<Api["updateMe"]>[0]) {
-    this.me = await this.api.updateMe(change)
-    await this.#store.write({ set: { me: this.me } })
-    this.#emit("account", undefined)
+  updateMe(change: Parameters<Api["updateMe"]>[0]) {
+    // In turn, so an older answer never replaces a newer one.
+    return this.#lock("me", async () => {
+      this.me = await this.api.updateMe(change)
+      await this.#store.write({ set: { me: this.me } })
+      this.#emit("account", undefined)
+    })
   }
 
   // ---- sync ----
@@ -367,6 +373,8 @@ export class WhisprClient {
     // Everyone online sees the same change. Spreading out means one commit instead of many.
     const mine = detail.devices.some((d) => d.userId === this.me?.id && !d.live)
     await wait(mine ? 0 : 200 + Math.random() * 800)
+    // Another client may own this device's keys by now, so a stopped one must not touch them.
+    if (!this.#running) return
     await this.#lock(id, () => this.#reconcile(id))
   }
 
@@ -540,6 +548,8 @@ export class WhisprClient {
     if (this.#groups.has(id)) {
       await this.#pull(id)
       this.#acknowledge(id)
+      // Anything written while the keys were missing can go out now.
+      void this.#flushOutbox()
     }
   }
 
@@ -673,7 +683,7 @@ export class WhisprClient {
    * left, adds new ones, and founds the group when nobody holds it. Must run inside the lock.
    */
   async #reconcile(id: string): Promise<boolean> {
-    for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
+    for (let attempt = 0; attempt < COMMIT_ATTEMPTS && this.#running; attempt++) {
       await this.#pull(id)
       const detail = await this.#fetchDetail(id)
       if (!detail) return false
@@ -780,7 +790,7 @@ export class WhisprClient {
 
   /** A request can fail while the socket stays up, so sending needs its own way to try again. */
   #retrySoon() {
-    if (this.#retryTimer) return
+    if (this.#retryTimer || !this.#running) return
     this.#retryTimer = setTimeout(() => {
       this.#retryTimer = undefined
       void this.#flushOutbox()
@@ -832,8 +842,9 @@ export class WhisprClient {
           if (!isConflict(error)) throw error
         }
       }
-      // Nobody who holds the group is online yet. It goes out when they are.
       await this.#setStatus(clientId, "retrying")
+      // Without keys it waits for a Welcome. With keys, the group just kept changing under us.
+      if (this.#groups.has(id)) this.#retrySoon()
     } catch (error) {
       if (error instanceof ApiError && error.status !== 429 && error.status < 500) {
         await this.#store.write({ delete: [`outbox:${clientId}`] })

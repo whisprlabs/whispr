@@ -45,7 +45,7 @@ export const profileBody = z
     pronouns: z.string().trim().max(24),
     statusText: z.string().trim().max(80),
     avatarId: uuid.nullable(),
-    privacy: privacySettings,
+    privacy: privacySettings.partial(),
   })
   .partial()
 export type ProfileBody = z.infer<typeof profileBody>

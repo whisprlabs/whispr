@@ -342,7 +342,7 @@ const WHO: [Audience, string][] = [
 
 function Privacy({ me }: { me: Me }) {
   const set = (change: Partial<PrivacySettings>) =>
-    void attempt(() => client.updateMe({ privacy: { ...me.privacy, ...change } }))
+    void attempt(() => client.updateMe({ privacy: change }))
   const who = (key: "messages" | "groupInvites" | "profile", label: string, hint?: string) => (
     <Select
       label={label}

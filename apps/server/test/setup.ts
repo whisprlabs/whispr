@@ -21,6 +21,7 @@ export default async function setup(project: TestProject) {
   project.provide("adminUrl", postgres.url("postgres"))
   return async () => {
     await postgres.stop()
-    await rm(dir, { recursive: true, force: true })
+    // Windows releases the files a moment after Postgres exits.
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }

@@ -4,14 +4,24 @@
  * tests use.
  */
 import { spawn } from "node:child_process"
-import { mkdirSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { startPostgres } from "./postgres.ts"
 
 const root = join(import.meta.dirname, "..")
 const built = process.argv.includes("--built")
-const data = join(root, ".data", built ? "e2e" : "dev")
-if (built) rmSync(data, { recursive: true, force: true })
+const runs = join(root, ".data", "e2e")
+// A folder per test run: on Windows a killed run can leave a process behind that holds the old one.
+const data = built ? join(runs, String(Date.now())) : join(root, ".data", "dev")
+if (built && existsSync(runs)) {
+  for (const old of readdirSync(runs)) {
+    try {
+      rmSync(join(runs, old), { recursive: true, force: true })
+    } catch {
+      // Still held. The next run tries again.
+    }
+  }
+}
 mkdirSync(data, { recursive: true })
 
 const postgres = await startPostgres(join(data, "postgres"), true)
@@ -28,6 +38,8 @@ const env = {
   LOG_LEVEL: "warn",
   ...process.env,
 }
+// The browser tests promote an administrator, which only the command line can do.
+if (built) writeFileSync(join(runs, "database-url"), env.DATABASE_URL)
 const node = (args: string[], cwd: string) =>
   spawn(process.execPath, args, { cwd, stdio: "inherit", env })
 const watch = built ? [] : ["--watch-path=src", "--watch-preserve-output"]

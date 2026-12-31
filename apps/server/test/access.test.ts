@@ -299,6 +299,19 @@ describe("people", () => {
     await expect(mallory.client.api.lookup("shy")).rejects.toMatchObject({ status: 404 })
   })
 
+  it("keeps both of two privacy changes made at the same moment", async () => {
+    const { client } = await browser().register("quick")
+    await Promise.all([
+      client.updateMe({ privacy: { messages: "contacts" } }),
+      client.updateMe({ privacy: { typing: false } }),
+    ])
+    expect((await client.api.me()).privacy).toMatchObject({
+      messages: "contacts",
+      typing: false,
+      presence: "contacts",
+    })
+  })
+
   it("keeps conversations when a username changes", async () => {
     const a = await browser().register("oldname")
     const b = await browser().register("renamefriend")

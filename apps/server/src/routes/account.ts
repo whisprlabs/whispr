@@ -16,7 +16,7 @@ import {
   type Me,
   type NewDevice,
 } from "@whispr/protocol"
-import { and, count, eq, isNotNull, isNull, ne } from "drizzle-orm"
+import { and, count, eq, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import type { FastifyInstance, FastifyReply } from "fastify"
 import { approved, clearSession, signedIn, startSession } from "../auth.ts"
 import { clientAddress, type Context } from "../context.ts"
@@ -231,7 +231,15 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     }
     if (Object.keys(body).length > 0) {
       try {
-        await db.update(users).set(body).where(eq(users.id, auth.userId))
+        const { privacy, ...profile } = body
+        await db
+          .update(users)
+          .set({
+            ...profile,
+            // Merged by the database, so two changes at once cannot undo each other.
+            ...(privacy && { privacy: sql`${users.privacy} || ${JSON.stringify(privacy)}::jsonb` }),
+          })
+          .where(eq(users.id, auth.userId))
       } catch (error) {
         if (isUniqueViolation(error)) throw usernameTaken()
         throw error

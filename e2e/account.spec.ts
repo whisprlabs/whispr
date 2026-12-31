@@ -12,12 +12,8 @@ const openSettings = async (page: Page, section: string) => {
 
 /** What an operator does on the server's command line. */
 function promote(username: string) {
-  const port = readFileSync(".data/e2e/postgres/postmaster.pid", "utf8").split("\n")[3]!.trim()
   execFileSync(process.execPath, ["apps/server/src/promote.ts", username], {
-    env: {
-      ...process.env,
-      DATABASE_URL: `postgres://whispr:local-only@127.0.0.1:${port}/whispr`,
-    },
+    env: { ...process.env, DATABASE_URL: readFileSync(".data/e2e/database-url", "utf8") },
   })
 }
 
@@ -161,6 +157,7 @@ test("a report reaches the admin page, and suspending signs the person out", asy
   await dialog(page).getByRole("button", { name: "Restore account" }).click()
   await expect(page.getByRole("button", { name: "Suspend", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Audit log" }).click()
-  await expect(page.getByText("said sorry")).toBeVisible()
+  const entries = page.getByRole("listitem").filter({ hasText: ren.username })
+  await expect(entries.filter({ hasText: "said sorry" })).toHaveCount(1)
   expect(problems).toEqual([])
 })

@@ -119,6 +119,39 @@ describe("several devices", () => {
     await arrives(b, reply)
   })
 
+  it("sends what was written while waiting to be let back in", async () => {
+    const a = await browser().register("patient")
+    const b = await browser().register("sleeper")
+    const chat = await befriend(a, b)
+    b.client.stop()
+    a.client.stop()
+    await a.store.write({ delete: [`group:${chat}`] })
+    const reopened = browser(a.store)
+    reopened.cookie = a.cookie
+    await reopened.client.restore()
+    await reopened.online()
+    const id = await reopened.client.sendText(chat, "anyone there?")
+    await until(
+      async () => (await reopened.client.message(id))?.status === "retrying",
+      "it to wait for keys",
+    )
+    await b.online()
+    await arrives(b, id)
+  })
+
+  it("does nothing more once it is stopped", async () => {
+    const a = await browser().register("stopped")
+    const b = await browser().register("stopper")
+    const chat = await befriend(a, b)
+    // Makes every device check the group after a random pause.
+    await b.client.api.rejoin(chat)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    a.client.stop()
+    const before = a.transmitted.length
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    expect(a.transmitted.slice(before)).toEqual([])
+  })
+
   it("starts a fresh group when every device of both people is gone", async () => {
     const a = await browser().register("phoenix_a")
     const b = await browser().register("phoenix_b")
