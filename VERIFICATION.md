@@ -47,7 +47,7 @@ Run on 31 December 2026, on Windows 11 with Node 26.12, pnpm 12.31 and Chrome. T
 
 ## Limitations
 
-- The Windows installer isn't signed, so Windows warns about it. The tests start the app itself. The installer was not part of them.
+- The Windows installer isn't signed, so Windows warns about it. The automated tests start the app directly. The installer was checked once by hand on Windows 11: it installed, reached its server and uninstalled.
 - Notifications in the Windows app were turned on in the test, but nobody has looked at one.
 - The Apple emoji style only works on Apple devices, and wasn't tried on one.
 - The load test ran client and server on one laptop with 40 people. It shows nothing is slow at that size, not where the ceiling is.
