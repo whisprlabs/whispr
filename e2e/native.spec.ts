@@ -187,7 +187,7 @@ test.describe(`the ${system} app`, () => {
       if (keyboard.includes("mInputShown=true")) back()
       // The phone's own back button goes from the conversation to the list, not out of the app.
       back()
-      await expect(app.getByRole("textbox", { name: "Search people and messages" })).toBeVisible()
+      await expect(app.getByRole("searchbox", { name: "Search people and messages" })).toBeVisible()
     } else {
       // Closing only hides the window. Messages keep coming, and starting it again brings it back.
       // By title, because the app also has a helper window that always counts as visible.

@@ -77,8 +77,11 @@ test("accent, font, emoji, bubbles and corners change, and stay", async ({ brows
 test("choices on the home page carry over to the app", async ({ page }) => {
   await page.goto("/")
   await page.getByLabel("Theme").selectOption("light")
-  await page.getByRole("button", { name: "Violet" }).click()
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light")
+  const before = await root(page, "--brand")
+  await page.getByRole("button", { name: "Violet" }).click()
+  // The colour changes a moment after the click, once its animation has started.
+  await expect.poll(() => root(page, "--brand")).not.toBe(before)
   const picked = await root(page, "--brand")
   await readable(page, "home in light violet")
   await page.goto("/app/")
