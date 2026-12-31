@@ -1,0 +1,35 @@
+{
+  "name": "whispr",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.31.0",
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "embedded-postgres": "19.0.0-beta.20",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.18",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2"
+  }
+}

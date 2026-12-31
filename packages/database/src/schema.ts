@@ -1,0 +1,248 @@
+import { sql } from "drizzle-orm"
+import {
+  bigint,
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core"
+
+const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow()
+const id = () => uuid("id").primaryKey().defaultRandom()
+
+export const users = pgTable("users", {
+  id: id(),
+  username: text("username").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  bio: text("bio").notNull().default(""),
+  pronouns: text("pronouns").notNull().default(""),
+  statusText: text("status_text").notNull().default(""),
+  avatarId: uuid("avatar_id"),
+  passwordHash: text("password_hash").notNull(),
+  privacy: jsonb("privacy").notNull(),
+  role: text("role", { enum: ["user", "admin"] })
+    .notNull()
+    .default("user"),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  createdDay: date("created_day").notNull().defaultNow(),
+})
+
+export const devices = pgTable(
+  "devices",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    signatureKey: text("signature_key").notNull().unique(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: now("created_at"),
+    lastSeenDay: date("last_seen_day").notNull().defaultNow(),
+  },
+  (t) => [index("devices_user").on(t.userId)],
+)
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("sessions_device").on(t.deviceId)],
+)
+
+export const recoveryCodes = pgTable("recovery_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+})
+
+export const keyPackages = pgTable(
+  "key_packages",
+  {
+    id: id(),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    data: text("data").notNull(),
+    lastResort: boolean("last_resort").notNull().default(false),
+    createdAt: now("created_at"),
+  },
+  (t) => [index("key_packages_device").on(t.deviceId, t.lastResort)],
+)
+
+export const contacts = pgTable(
+  "contacts",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.contactId] })],
+)
+
+export const blocks = pgTable(
+  "blocks",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: uuid("blocked_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.blockedId] })],
+)
+
+export const conversations = pgTable("conversations", {
+  id: id(),
+  kind: text("kind", { enum: ["dm", "group", "self"] }).notNull(),
+  /** Both user ids sorted, so two people can only ever share one DM. */
+  pairKey: text("pair_key").unique(),
+  generation: integer("generation").notNull().default(0),
+  epoch: integer("epoch").notNull().default(0),
+  lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
+  announceOnly: boolean("announce_only").notNull().default(false),
+  createdAt: now("created_at"),
+})
+
+export const members = pgTable(
+  "members",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
+    state: text("state", { enum: ["active", "request"] }).notNull(),
+    readSeq: bigint("read_seq", { mode: "number" }).notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.userId] }),
+    index("members_user").on(t.userId),
+  ],
+)
+
+export const conversationDevices = pgTable(
+  "conversation_devices",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    joinedSeq: bigint("joined_seq", { mode: "number" }).notNull(),
+    deliveredSeq: bigint("delivered_seq", { mode: "number" }).notNull(),
+    /** The device lost its group state and asked to be removed and added again. */
+    stale: boolean("stale").notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.deviceId] }),
+    index("conversation_devices_device").on(t.deviceId),
+  ],
+)
+
+export const messages = pgTable(
+  "messages",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    kind: text("kind", { enum: ["app", "commit"] }).notNull(),
+    senderId: uuid("sender_id").references(() => users.id, { onDelete: "set null" }),
+    senderDeviceId: uuid("sender_device_id").references(() => devices.id, { onDelete: "set null" }),
+    clientId: uuid("client_id").notNull(),
+    generation: integer("generation").notNull(),
+    epoch: integer("epoch").notNull(),
+    ciphertext: text("ciphertext").notNull(),
+    at: now("at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.seq] }),
+    uniqueIndex("messages_idempotency").on(t.senderDeviceId, t.clientId),
+    index("messages_at").on(t.at),
+  ],
+)
+
+export const welcomes = pgTable(
+  "welcomes",
+  {
+    id: id(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    generation: integer("generation").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    welcome: text("welcome").notNull(),
+    at: now("at"),
+  },
+  (t) => [index("welcomes_device").on(t.deviceId)],
+)
+
+export const blobs = pgTable(
+  "blobs",
+  {
+    id: id(),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    /** Null for avatars, which are public profile images rather than ciphertext. */
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    avatar: boolean("avatar").notNull(),
+    size: integer("size").notNull(),
+    at: now("at"),
+  },
+  (t) => [index("blobs_owner").on(t.ownerId), index("blobs_at").on(t.at)],
+)
+
+export const reports = pgTable(
+  "reports",
+  {
+    id: id(),
+    reporterId: uuid("reporter_id").references(() => users.id, { onDelete: "set null" }),
+    reportedId: uuid("reported_id").references(() => users.id, { onDelete: "set null" }),
+    reason: text("reason").notNull(),
+    details: text("details").notNull(),
+    messages: jsonb("messages").notNull(),
+    createdAt: now("created_at"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolution: text("resolution"),
+  },
+  (t) => [
+    index("reports_open")
+      .on(t.createdAt)
+      .where(sql`resolved_at is null`),
+  ],
+)
+
+export const auditLog = pgTable("audit_log", {
+  id: id(),
+  admin: text("admin").notNull(),
+  action: text("action").notNull(),
+  target: text("target").notNull(),
+  note: text("note").notNull(),
+  at: now("at"),
+})

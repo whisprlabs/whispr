@@ -1,0 +1,5 @@
+dist
+pnpm-lock.yaml
+packages/database/migrations
+packages/crypto/test/vectors
+verification
