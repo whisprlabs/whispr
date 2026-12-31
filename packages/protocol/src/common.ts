@@ -11,7 +11,10 @@ export const limits = {
   requestMessages: 3,
   bodyChars: 8000,
   retentionDays: 30,
+  officialChars: 2000,
 } as const
+/** Messages from the server's staff come from the account with this name, once it has both badges. */
+export const OFFICIAL_USERNAME = "whispr"
 
 export const uuid = z.uuid()
 /** Standard base64, bounded so that no field can carry an unbounded payload. */

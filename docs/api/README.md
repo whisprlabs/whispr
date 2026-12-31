@@ -12,31 +12,34 @@ Everything is under `/api/v1`. Bodies are JSON unless noted. Errors look like th
 
 **A new device** starts unapproved, unless it's the only one. Until then it can only see its own account and devices.
 
-| Method and path                                                    | What it does                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `POST /auth/register`, `/auth/login`, `/auth/recover`              | Start a session for a new device with its keys                      |
-| `POST /auth/logout`                                                | End it and remove the device                                        |
-| `GET`, `PATCH /me`                                                 | Profile and privacy settings                                        |
-| `POST /me/password`, `/me/recovery-codes`, `/me/delete`            | Need the password again                                             |
-| `GET /devices`, `POST /devices/:id/approve`, `DELETE /devices/:id` | Review devices                                                      |
-| `POST /devices/takeover`                                           | Remove all other devices, with the password                         |
-| `GET`, `PUT /key-packages`                                         | How many are left, and replacing them                               |
-| `GET /users/lookup?username=`                                      | Exact match only                                                    |
-| `GET /contacts`, `DELETE /contacts/:id`                            | People who accepted each other                                      |
-| `GET /blocks`, `PUT`, `DELETE /blocks/:id`                         | Blocking                                                            |
-| `POST /reports`                                                    | Report someone                                                      |
-| `GET`, `POST /conversations`, `GET`, `PATCH /conversations/:id`    | List, open, read the roster, set announce only                      |
-| `POST /conversations/:id/accept`, `/decline`                       | Answer a request                                                    |
-| `POST /conversations/:id/members`                                  | Add people                                                          |
-| `PATCH`, `DELETE /conversations/:id/members/:userId`               | Change a role, remove someone or leave                              |
-| `GET /conversations/:id/messages?after=`                           | Ciphertext after a sequence number                                  |
-| `POST /conversations/:id/messages`                                 | Send. `409 epoch_conflict` means fetch, apply and encrypt again     |
-| `POST /conversations/:id/commits`                                  | Change the MLS group. The device lists must match the roster        |
-| `POST /conversations/:id/claim`                                    | Take one key package for each device being added                    |
-| `POST /conversations/:id/rejoin`                                   | This device lost its group state                                    |
-| `POST /conversations/:id/read`                                     | Move the read marker                                                |
-| `GET /welcomes`, `DELETE /welcomes/:id`                            | MLS Welcomes waiting for this device                                |
-| `POST /blobs?conversationId=`, `GET /blobs/:id`                    | Raw bytes, encrypted by the client. No conversation means an avatar |
+| Method and path                                                    | What it does                                                                |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `POST /auth/register`, `/auth/login`, `/auth/recover`              | Start a session for a new device with its keys                              |
+| `POST /auth/logout`                                                | End it and remove the device                                                |
+| `GET`, `PATCH /me`                                                 | Profile and privacy settings                                                |
+| `POST /me/password`, `/me/recovery-codes`, `/me/delete`            | Need the password again                                                     |
+| `GET /devices`, `POST /devices/:id/approve`, `DELETE /devices/:id` | Review devices                                                              |
+| `POST /devices/takeover`                                           | Remove all other devices, with the password                                 |
+| `GET`, `PUT /key-packages`                                         | How many are left, and replacing them                                       |
+| `GET /users/lookup?username=`                                      | Exact match only                                                            |
+| `GET /contacts`, `DELETE /contacts/:id`                            | People who accepted each other                                              |
+| `GET /blocks`, `PUT`, `DELETE /blocks/:id`                         | Blocking                                                                    |
+| `POST /reports`                                                    | Report someone                                                              |
+| `GET /official`, `POST /official/read`                             | Messages from the server's staff. Plain text, and there is no way to answer |
+| `GET /admin/users/:id`                                             | Admins: profile and counts for one account, never who they talk to          |
+| `POST /admin/users/:id/moderate`                                   | Admins, with password and reason: `reset`, `badges` or `message`            |
+| `GET`, `POST /conversations`, `GET`, `PATCH /conversations/:id`    | List, open, read the roster, set announce only                              |
+| `POST /conversations/:id/accept`, `/decline`                       | Answer a request                                                            |
+| `POST /conversations/:id/members`                                  | Add people                                                                  |
+| `PATCH`, `DELETE /conversations/:id/members/:userId`               | Change a role, remove someone or leave                                      |
+| `GET /conversations/:id/messages?after=`                           | Ciphertext after a sequence number                                          |
+| `POST /conversations/:id/messages`                                 | Send. `409 epoch_conflict` means fetch, apply and encrypt again             |
+| `POST /conversations/:id/commits`                                  | Change the MLS group. The device lists must match the roster                |
+| `POST /conversations/:id/claim`                                    | Take one key package for each device being added                            |
+| `POST /conversations/:id/rejoin`                                   | This device lost its group state                                            |
+| `POST /conversations/:id/read`                                     | Move the read marker                                                        |
+| `GET /welcomes`, `DELETE /welcomes/:id`                            | MLS Welcomes waiting for this device                                        |
+| `POST /blobs?conversationId=`, `GET /blobs/:id`                    | Raw bytes, encrypted by the client. No conversation means an avatar         |
 
 `GET /healthz` says the process is up. `GET /readyz` also checks the database.
 

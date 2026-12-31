@@ -20,6 +20,7 @@ import { exact, fileSize } from "../lib/format.ts"
 import { download, squareAvatar } from "../lib/media.ts"
 import { usePreferences, type Preferences } from "../lib/preferences.ts"
 import { Avatar } from "../ui/avatar.tsx"
+import { Badges } from "../ui/badges.tsx"
 import {
   Button,
   Dialog,
@@ -129,7 +130,7 @@ function Profile({ me }: { me: Me }) {
     <>
       <div className="mb-6 flex items-center gap-4">
         <Avatar user={me} size="size-20 text-2xl" />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             ref={picker}
             type="file"
@@ -155,6 +156,7 @@ function Profile({ me }: { me: Me }) {
               Remove
             </Button>
           )}
+          <Badges user={me} />
         </div>
       </div>
       <form onSubmit={save} className="space-y-4">
@@ -189,7 +191,7 @@ function Account({ me }: { me: Me }) {
     <>
       <Block
         title="Username"
-        description="People find you with this. Changing it frees the old one for anyone."
+        description={`People find you with this. Changing it frees the old one for anyone${me.verified || me.staff ? ", and takes your badges away" : ""}.`}
       >
         <form
           className="flex items-start gap-2"

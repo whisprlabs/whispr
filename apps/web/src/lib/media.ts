@@ -92,11 +92,14 @@ export function useAvatar(id: string | null | undefined) {
     let active = true
     const pending =
       avatars.get(id) ??
-      client.api
-        .download(id)
-        .then((data) =>
-          URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: "image/webp" })),
-        )
+      // Not through the client, because the admin page shows pictures without one.
+      fetch(`/api/v1/blobs/${id}`)
+        .then(async (response) => {
+          if (!response.ok) throw new Error("No picture")
+          return URL.createObjectURL(
+            new Blob([await response.arrayBuffer()], { type: "image/webp" }),
+          )
+        })
         .catch(() => {
           avatars.delete(id)
           return null

@@ -64,6 +64,7 @@ export type ClientEventMap = {
   presence: { userId: string; online: boolean }
   account: undefined
   contacts: undefined
+  official: undefined
   connection: "connecting" | "online" | "offline"
   "signed-out": undefined
   problem: string

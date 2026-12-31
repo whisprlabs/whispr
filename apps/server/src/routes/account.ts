@@ -21,7 +21,7 @@ import type { FastifyInstance, FastifyReply } from "fastify"
 import { approved, clearSession, signedIn, startSession } from "../auth.ts"
 import { clientAddress, type Context } from "../context.ts"
 import { HttpError, isUniqueViolation, notFound } from "../errors.ts"
-import { conversationAudience, privacyOf, publicUser } from "../people.ts"
+import { announce, conversationAudience, privacyOf, publicUser } from "../people.ts"
 import { hashPassword, hashRecoveryCode, newRecoveryCode, verifyPassword } from "../secrets.ts"
 import { leaveConversation } from "./conversations.ts"
 
@@ -92,12 +92,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     return codes
   }
 
-  async function rosterChanged(userId: string) {
-    for (const [conversationId, audience] of await conversationAudience(db, userId)) {
-      state.publish(audience, { t: "conversation", conversationId })
-    }
-    state.publish([userId], { t: "account" })
-  }
+  const rosterChanged = (userId: string) => announce(ctx, userId)
 
   async function confirmPassword(userId: string, password: string) {
     limiter.hit("confirm", userId, 10, 900)
@@ -236,6 +231,9 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
           .update(users)
           .set({
             ...profile,
+            // An admin vouched for the old name, not for whatever comes next.
+            ...(profile.username !== undefined &&
+              profile.username !== auth.username && { verified: false, staff: false }),
             // Merged by the database, so two changes at once cannot undo each other.
             ...(privacy && { privacy: sql`${users.privacy} || ${JSON.stringify(privacy)}::jsonb` }),
           })

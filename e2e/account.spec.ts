@@ -149,15 +149,85 @@ test("a report reaches the admin page, and suspending signs the person out", asy
 
   await page.getByRole("button", { name: "Accounts" }).click()
   await page.getByLabel("Username starts with").fill(ren.username)
-  await page.getByRole("button", { name: "Restore" }).click()
+  await page.getByRole("button", { name: `@${ren.username}` }).click()
+  await page.getByRole("button", { name: "Restore account" }).click()
   await dialog(page)
     .getByLabel(/Reason/)
     .fill("said sorry")
   await dialog(page).getByLabel("Your password").fill(PASSWORD)
   await dialog(page).getByRole("button", { name: "Restore account" }).click()
-  await expect(page.getByRole("button", { name: "Suspend", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Suspend account" })).toBeVisible()
   await page.getByRole("button", { name: "Audit log" }).click()
   const entries = page.getByRole("listitem").filter({ hasText: ren.username })
   await expect(entries.filter({ hasText: "said sorry" })).toHaveCount(1)
+  expect(problems).toEqual([])
+})
+
+test("staff can give badges, clear a profile and write to someone who can't answer", async ({
+  browser,
+}) => {
+  const [staff, mika, ren] = await Promise.all([
+    signUp(browser, "Whispr", {}, "whispr"),
+    signUp(browser, "Mika"),
+    signUp(browser, "Ren", { viewport: { width: 390, height: 844 }, hasTouch: true }),
+  ])
+  await connect(mika, ren)
+  await expect(ren.page.getByRole("img", { name: "Verified account" })).toHaveCount(0)
+  promote("whispr")
+
+  const { page } = staff
+  const problems: string[] = []
+  for (const each of [page, mika.page, ren.page]) watch(each, problems)
+  await page.goto("/admin/")
+  await page.getByRole("button", { name: "Accounts" }).click()
+  await page.getByLabel("Username starts with").fill(mika.username)
+  await page.getByRole("button", { name: `@${mika.username}` }).click()
+  await expect(page.getByRole("heading", { name: "Mika" })).toBeVisible()
+  const axe = await new AxeBuilder({ page }).analyze()
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
+  const act = async (button: string, message?: string) => {
+    await page.getByRole("button", { name: button }).click()
+    if (message) await dialog(page).getByLabel("Message").fill(message)
+    await dialog(page)
+      .getByLabel(/Reason/)
+      .fill("checking")
+    await dialog(page).getByLabel("Your password").fill(PASSWORD)
+    await dialog(page).getByRole("button", { name: button }).click()
+    await expect(dialog(page)).toBeHidden()
+  }
+
+  await act("Give verified badge")
+  await act("Give staff badge")
+  await expect(page.getByRole("button", { name: "Remove staff badge" })).toBeVisible()
+  const header = ren.page.getByRole("button", { name: /^Mika/ }).first()
+  await expect(header.getByRole("img", { name: "Verified account" })).toBeVisible()
+  await expect(header.getByText("Staff")).toBeVisible()
+
+  await act("Reset name")
+  await expect(
+    ren.page.getByRole("heading", { name: mika.username, exact: true }).first(),
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: "Reset name" })).toBeDisabled()
+
+  await act("Send message", "Please pick a kinder name.")
+  await mika.page.getByRole("link", { name: /Please pick a kinder name/ }).click()
+  const official = mika.page.getByRole("region", { name: "Official messages" })
+  await expect(official.getByText("Not end-to-end encrypted")).toBeVisible()
+  await expect(official.getByRole("img", { name: "Verified account" })).toBeVisible()
+  await expect(official.getByText("You can't reply here")).toBeVisible()
+  await expect(mika.page.getByRole("textbox", { name: "Message", exact: true })).toHaveCount(0)
+  await expect(
+    mika.page.getByRole("link", { name: /Please pick a kinder name/ }).getByText("unread"),
+  ).toHaveCount(0)
+  const chat = await new AxeBuilder({ page: mika.page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze()
+  expect(chat.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
+  // Opened directly, the messages arrive after the page is drawn.
+  await mika.page.reload()
+  await expect.soft(official.getByText("Please pick a kinder name.")).toBeVisible()
+  expect(problems).toEqual([])
+  await mika.page.getByRole("link", { name: "Contacts" }).click()
+  await expect(mika.page.getByRole("heading", { name: "Contacts" })).toBeVisible()
   expect(problems).toEqual([])
 })

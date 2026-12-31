@@ -8,6 +8,13 @@
       "when": 1798715752910,
       "tag": "0000_talented_magma",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798723109660,
+      "tag": "0001_badges_and_official",
+      "breakpoints": true
     }
   ]
 }

@@ -18,8 +18,10 @@ import { attempt, client, useApp } from "../lib/client.ts"
 import { nameIn, peerOf, previewOf, relative, titleOf } from "../lib/format.ts"
 import { usePreferences } from "../lib/preferences.ts"
 import { Avatar } from "../ui/avatar.tsx"
+import { Badges } from "../ui/badges.tsx"
 import { Button, Empty, IconButton, RightClick, type MenuItem } from "../ui/kit.tsx"
 import { Wordmark } from "../ui/logo.tsx"
+import { OfficialRow } from "./official.tsx"
 import { isRequest } from "./shell.tsx"
 
 const FILTERS = ["All", "Unread", "Groups", "Archived"] as const
@@ -113,6 +115,7 @@ export function Sidebar({
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+        {!needle && filter === "All" && <OfficialRow />}
         {needle && visible.length > 0 && <ListLabel>Conversations</ListLabel>}
         <ul>
           {visible.map((conversation) => (
@@ -225,9 +228,12 @@ export function ConversationRow({
         size={compact ? "size-8 text-xs" : "size-11 text-sm"}
       />
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className={`truncate text-sm ${unread ? "font-semibold" : "font-medium"}`}>
-            {titleOf(conversation, meId)}
+        <span className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className={`truncate text-sm ${unread ? "font-semibold" : "font-medium"}`}>
+              {titleOf(conversation, meId)}
+            </span>
+            <Badges user={peerOf(conversation, meId)} />
           </span>
           {conversation.last && (
             <time className="shrink-0 text-xs text-muted">{relative(conversation.last.at)}</time>

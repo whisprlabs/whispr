@@ -33,6 +33,7 @@ import { mediaKind } from "../lib/media-kind.ts"
 import { saveFile, useAttachment } from "../lib/media.ts"
 import { usePreferences } from "../lib/preferences.ts"
 import { richText } from "../lib/rich-text.tsx"
+import { Name } from "../ui/badges.tsx"
 import { EmojiPicker } from "../ui/emoji-picker.tsx"
 import { Avatar } from "../ui/avatar.tsx"
 import { IconButton, Menu, RightClick, type MenuItem } from "../ui/kit.tsx"
@@ -89,9 +90,9 @@ export function MessageRow(props: MessageRowProps) {
       className={`min-w-0 max-w-full rounded-xl text-[0.9375rem] leading-[1.4] md:text-sm ${own ? "bg-own text-own-text" : "bg-surface"} ${first ? (own ? "rounded-tr-sm" : "rounded-tl-sm") : ""} ${bare ? "p-1" : compact ? "px-2.5 py-1" : "px-3 py-1.5"} ${highlighted ? "outline-2 outline-brand" : ""}`}
     >
       {grouped && first && (
-        <p className={`text-xs font-medium text-muted ${bare ? "px-2 pt-1" : ""}`}>
-          {author?.displayName ?? "Someone who left"}
-        </p>
+        <div className={`text-xs font-medium text-muted ${bare ? "px-2 pt-1" : ""}`}>
+          {author ? <Name user={author} /> : "Someone who left"}
+        </div>
       )}
       {message.forwarded && (
         <p className="flex items-center gap-1 text-xs opacity-75">

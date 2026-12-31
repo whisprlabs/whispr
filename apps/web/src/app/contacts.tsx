@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
 import { Avatar } from "../ui/avatar.tsx"
+import { Badges, Name } from "../ui/badges.tsx"
 import { Button, Dialog, Empty, ErrorNote, IconButton, Menu, Spinner } from "../ui/kit.tsx"
 import { Confirm } from "./info.tsx"
 import { useContacts } from "./dialogs.tsx"
@@ -52,7 +53,7 @@ export function Contacts({ onAdd }: { onAdd: () => void }) {
             >
               <Avatar user={user} online={online[user.id] ?? false} />
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">{user.displayName}</span>
+                <Name user={user} className="text-sm font-medium" />
                 <span className="block truncate text-sm text-muted">
                   {user.statusText || `@${user.username}`}
                 </span>
@@ -81,6 +82,7 @@ export function Contacts({ onAdd }: { onAdd: () => void }) {
                 <span className="min-w-0 flex-1 truncate">
                   {user.displayName} <span className="text-muted">@{user.username}</span>
                 </span>
+                <Badges user={user} />
                 <Button
                   onClick={() =>
                     void attempt(async () => {

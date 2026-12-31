@@ -31,6 +31,7 @@ export type ServerEvent =
   | { t: "presence"; userId: string; online: boolean }
   | { t: "account" }
   | { t: "contacts" }
+  | { t: "official" }
 
 export const closeCodes = {
   unauthorized: 4401,

@@ -104,7 +104,12 @@ function connectEvents() {
     useApp.setState({ me: client.me })
     void queries.invalidateQueries({ queryKey: ["devices"] })
   })
-  client.on("connection", (connection) => useApp.setState({ connection }))
+  const loadOfficial = () => void queries.invalidateQueries({ queryKey: ["official"] })
+  client.on("official", loadOfficial)
+  client.on("connection", (connection) => {
+    useApp.setState({ connection })
+    if (connection === "online") loadOfficial()
+  })
   client.on("contacts", () => {
     void queries.invalidateQueries({ queryKey: ["contacts"] })
     void queries.invalidateQueries({ queryKey: ["blocks"] })

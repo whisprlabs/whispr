@@ -1,6 +1,7 @@
 import { schema, type Database } from "@whispr/database"
 import type { Audience, PrivacySettings, PublicUser } from "@whispr/protocol"
 import { and, eq, inArray, or } from "drizzle-orm"
+import type { Context } from "./context.ts"
 
 const { blocks, contacts, members } = schema
 export type UserRow = typeof schema.users.$inferSelect
@@ -18,6 +19,8 @@ export function publicUser(user: UserRow, isContact: boolean): PublicUser {
     pronouns: visible ? user.pronouns : "",
     statusText: visible ? user.statusText : "",
     avatarId: visible ? user.avatarId : null,
+    verified: user.verified,
+    staff: user.staff,
   }
 }
 
@@ -64,4 +67,12 @@ export async function conversationAudience(db: Database, userId: string) {
     audience.set(row.conversationId, [...(audience.get(row.conversationId) ?? []), row.userId])
   }
   return audience
+}
+
+/** Call after changing a person's profile or devices, so everyone who sees them reloads. */
+export async function announce({ db, state }: Pick<Context, "db" | "state">, userId: string) {
+  for (const [conversationId, audience] of await conversationAudience(db, userId)) {
+    state.publish(audience, { t: "conversation", conversationId })
+  }
+  state.publish([userId], { t: "account" })
 }

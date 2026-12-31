@@ -38,7 +38,7 @@ Turn off anything that rewrites or injects scripts, such as Rocket Loader or aut
 
 - **Admin account:** register normally, then
   `docker compose -f infrastructure/docker/compose.yml exec whispr node apps/server/src/promote.ts <username>`.
-  The admin page is at `/admin/`.
+  The admin page is at `/admin/`. This also gives both badges. To send messages from the admin page, register `whispr` and give it both badges too.
 - **Update:** `git pull`, then the same `up -d --build`. Connected apps reconnect by themselves.
 - **Back up:** `docker compose -f infrastructure/docker/compose.yml exec postgres pg_dump -U whispr -Fc whispr > whispr.dump`, plus the `blobs` volume. Encrypt the file, because it holds profiles, contacts and password hashes. Keep it no longer than you need: messages people expect to be gone are in it.
 - **Restore:** never restore an old backup over a live database without need. Devices are ahead of it, and they'll have to rebuild their groups.

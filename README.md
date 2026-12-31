@@ -41,6 +41,7 @@ It still learns who talks to whom, when, and roughly how much. We list [every fi
 - Search that runs on your device
 - Safety numbers, and a notice when somebody's keys change
 - Message requests, blocking, reports, detailed privacy settings
+- Verified and staff badges, and an admin page that can handle an account but not read its chats
 - Offline reading and writing, encrypted backups
 - Dark, black and light themes, keyboard control, phone layout
 

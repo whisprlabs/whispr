@@ -10,6 +10,7 @@ import { Mark } from "../ui/logo.tsx"
 import { Chat } from "./chat.tsx"
 import { Contacts } from "./contacts.tsx"
 import { NewChat, NewGroup, useContacts } from "./dialogs.tsx"
+import { Official, useOfficial } from "./official.tsx"
 import { Requests } from "./requests.tsx"
 import { SettingsScreen } from "./settings.tsx"
 import { Sidebar } from "./sidebar.tsx"
@@ -43,12 +44,13 @@ export function Shell({ me }: { me: Me }) {
   const conversations = useApp((state) => state.conversations)
   const connection = useApp((state) => state.connection)
   const listWidth = usePreferences((state) => state.listWidth)
-  const inChat = pathname.startsWith("/c/")
+  const official = useOfficial()
+  const inChat = pathname.startsWith("/c/") || pathname === "/official"
   const showsList = pathname === "/" || inChat
   const requests = conversations.filter((c) => isRequest(c, me.id)).length
-  const unread = conversations.some(
-    (c) => c.unread > 0 && !c.settings.muted && !isRequest(c, me.id),
-  )
+  const unread =
+    conversations.some((c) => c.unread > 0 && !c.settings.muted && !isRequest(c, me.id)) ||
+    official.data?.messages.some((message) => !message.read)
 
   useEffect(() => {
     // Profile links carry the name after "#", which browsers never send to a server.
@@ -97,7 +99,7 @@ export function Shell({ me }: { me: Me }) {
         className={`shrink-0 items-center border-t pb-[env(safe-area-inset-bottom)] md:flex md:w-16 md:flex-col md:border-t-0 md:border-r md:py-3 ${inChat ? "hidden" : "flex"}`}
       >
         <Mark className="mb-4 hidden w-8 md:block" />
-        <Tab to="/" label="Chats" dot={unread} active={showsList}>
+        <Tab to="/" label="Chats" dot={unread ?? false} active={showsList}>
           <MessageSquare aria-hidden="true" />
         </Tab>
         <Tab to="/contacts" label="Contacts">
@@ -154,6 +156,7 @@ export function Shell({ me }: { me: Me }) {
           <main className={`min-w-0 flex-1 ${pathname === "/" ? "hidden md:block" : ""}`}>
             <Routes>
               <Route path="/c/:id" element={<ChatRoute />} />
+              <Route path="/official" element={<Official />} />
               <Route path="/contacts" element={<Contacts onAdd={() => setDialog("chat")} />} />
               <Route path="/requests" element={<Requests />} />
               <Route path="/settings/:section?" element={<SettingsScreen me={me} />} />

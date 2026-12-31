@@ -1,4 +1,4 @@
-/** Makes an existing account an administrator: node apps/server/src/promote.ts <username> */
+/** Makes an existing account an administrator, with both badges: node apps/server/src/promote.ts <username> */
 import { connect, schema } from "@whispr/database"
 import { eq } from "drizzle-orm"
 
@@ -10,7 +10,7 @@ if (!username || !process.env.DATABASE_URL) {
 const { db, pool } = connect(process.env.DATABASE_URL)
 const updated = await db
   .update(schema.users)
-  .set({ role: "admin" })
+  .set({ role: "admin", verified: true, staff: true })
   .where(eq(schema.users.username, username.toLowerCase()))
   .returning()
 await pool.end()

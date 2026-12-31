@@ -345,7 +345,8 @@ export class WhisprClient {
       case "presence":
         return this.#emit(event.t, event as never)
       case "contacts":
-        return this.#emit("contacts", undefined)
+      case "official":
+        return this.#emit(event.t, undefined)
       case "account": {
         const before = this.me?.deviceApproved
         await this.#refreshMe()

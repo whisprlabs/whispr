@@ -7,6 +7,7 @@ import { useNavigate } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
 import { peerOf, titleOf } from "../lib/format.ts"
 import { Avatar } from "../ui/avatar.tsx"
+import { Name } from "../ui/badges.tsx"
 import { Button, Dialog, Empty, ErrorNote, Field, Spinner } from "../ui/kit.tsx"
 import { isRequest } from "./shell.tsx"
 
@@ -126,7 +127,7 @@ function PersonButton({
     >
       <Avatar user={user} size="size-9 text-xs" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{user.displayName}</span>
+        <Name user={user} className="text-sm" />
         <span className="block truncate text-xs text-muted">@{user.username}</span>
       </span>
       {trailing}

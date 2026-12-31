@@ -108,11 +108,26 @@ export const reportBody = z.object({
 })
 export type ReportBody = z.infer<typeof reportBody>
 
+const auditReason = z.string().trim().min(1, "Give a reason").max(500)
 export const resolveReportBody = z.object({
   action: z.enum(["dismiss", "suspend"]),
-  note: z.string().trim().max(500),
+  note: auditReason,
 })
-export const suspendBody = z.object({ suspended: z.boolean(), reason: z.string().trim().max(500) })
+export const suspendBody = z.object({ suspended: z.boolean(), reason: auditReason })
+export const moderateBody = z
+  .discriminatedUnion("action", [
+    z.object({
+      action: z.literal("reset"),
+      field: z.enum(["displayName", "avatar", "description"]),
+    }),
+    z.object({ action: z.literal("badges"), verified: z.boolean(), staff: z.boolean() }),
+    z.object({
+      action: z.literal("message"),
+      body: z.string().trim().min(1).max(limits.officialChars),
+    }),
+  ])
+  .and(z.object({ reason: auditReason }))
+export type ModerateBody = z.infer<typeof moderateBody>
 
 // ---- responses ----
 
@@ -124,6 +139,8 @@ export interface PublicUser {
   pronouns: string
   statusText: string
   avatarId: string | null
+  verified: boolean
+  staff: boolean
 }
 export interface Device {
   id: string
@@ -226,6 +243,21 @@ export interface AdminOverview {
   storedBytes: number
   connections: number
   uptimeSeconds: number
+}
+/** Everything an admin sees about one account. Who they talk to is left out on purpose. */
+export interface AccountView {
+  user: PublicUser
+  role: string
+  suspended: boolean
+  createdDay: string
+  devices: number
+  storedBytes: number
+  reports: number
+  officialMessages: number
+}
+export interface OfficialInbox {
+  from: PublicUser | null
+  messages: { id: string; body: string; at: string; read: boolean }[]
 }
 export interface AuditEntry {
   id: string

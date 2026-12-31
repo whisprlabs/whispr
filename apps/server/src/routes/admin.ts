@@ -1,23 +1,26 @@
 import { schema } from "@whispr/database"
 import {
+  OFFICIAL_USERNAME,
   idParams,
+  moderateBody,
   passwordConfirmBody,
   resolveReportBody,
   suspendBody,
+  type AccountView,
   type AdminOverview,
   type AuditEntry,
   type ReportView,
 } from "@whispr/protocol"
-import { count, desc, eq, inArray, isNotNull, isNull, like, sum } from "drizzle-orm"
+import { and, count, desc, eq, inArray, isNotNull, isNull, like, sum } from "drizzle-orm"
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import { z } from "zod"
 import { administrator } from "../auth.ts"
 import type { Context } from "../context.ts"
 import { HttpError, forbidden, notFound } from "../errors.ts"
-import { publicUser } from "../people.ts"
+import { announce, publicUser } from "../people.ts"
 import { verifyPassword } from "../secrets.ts"
 
-const { auditLog, blobs, devices, messages, reports, sessions, users } = schema
+const { auditLog, blobs, devices, messages, officialMessages, reports, sessions, users } = schema
 
 export function adminRoutes(app: FastifyInstance, ctx: Context) {
   const { db, state, limiter } = ctx
@@ -25,7 +28,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Context) {
   /** Sensitive actions need the password again, so a stolen session is not enough. */
   async function confirmed(request: FastifyRequest) {
     const auth = administrator(request)
-    limiter.hit("confirm", auth.userId, 10, 900)
+    limiter.hit("confirm", auth.userId, 30, 900)
     const { password } = passwordConfirmBody.parse(request.body)
     const [user] = await db.select().from(users).where(eq(users.id, auth.userId))
     if (!(await verifyPassword(password, user?.passwordHash))) {
@@ -144,6 +147,82 @@ export function adminRoutes(app: FastifyInstance, ctx: Context) {
     const { suspended, reason } = suspendBody.parse(request.body)
     const user = await setSuspended(id, suspended)
     await audit(auth.username, suspended ? "user.suspend" : "user.restore", user.username, reason)
+    return { ok: true }
+  })
+
+  const findUser = async (id: string) => {
+    const [user] = await db.select().from(users).where(eq(users.id, id))
+    if (!user) throw notFound("That account is gone")
+    return user
+  }
+
+  app.get("/admin/users/:id", async (request): Promise<AccountView> => {
+    administrator(request)
+    const { id } = idParams.parse(request.params)
+    const user = await findUser(id)
+    const [[owned], [stored], [reported], [sent]] = await Promise.all([
+      db
+        .select({ n: count() })
+        .from(devices)
+        .where(and(eq(devices.userId, id), isNull(devices.revokedAt))),
+      db
+        .select({ n: sum(blobs.size).mapWith(Number) })
+        .from(blobs)
+        .where(eq(blobs.ownerId, id)),
+      db.select({ n: count() }).from(reports).where(eq(reports.reportedId, id)),
+      db.select({ n: count() }).from(officialMessages).where(eq(officialMessages.userId, id)),
+    ])
+    return {
+      // The whole profile, even when it is hidden from people: this is where abuse is handled.
+      user: publicUser(user, true),
+      role: user.role,
+      suspended: user.suspendedAt !== null,
+      createdDay: user.createdDay,
+      devices: owned!.n,
+      storedBytes: stored?.n ?? 0,
+      reports: reported!.n,
+      officialMessages: sent!.n,
+    }
+  })
+
+  app.post("/admin/users/:id/moderate", async (request) => {
+    administrator(request)
+    const { id } = idParams.parse(request.params)
+    const body = moderateBody.parse(request.body)
+    const auth = await confirmed(request)
+    const user = await findUser(id)
+    const log = (action: string) => audit(auth.username, action, user.username, body.reason)
+
+    if (body.action === "message") {
+      const [sender] = await db.select().from(users).where(eq(users.username, OFFICIAL_USERNAME))
+      if (!sender?.verified || !sender.staff) {
+        throw new HttpError(
+          409,
+          "conflict",
+          `Create @${OFFICIAL_USERNAME} and give it both badges first`,
+        )
+      }
+      await db.insert(officialMessages).values({ userId: id, body: body.body })
+      await log("user.message")
+      state.publish([id], { t: "official" })
+      return { ok: true }
+    }
+    if (body.action === "badges") {
+      const { verified, staff } = body
+      await db.update(users).set({ verified, staff }).where(eq(users.id, id))
+      const given = [verified && "verified", staff && "staff"].filter(Boolean).join("+") || "none"
+      await log(`user.badges.${given}`)
+    } else {
+      if (user.role === "admin") throw forbidden("Admins can't be reset here")
+      const blank = {
+        displayName: { displayName: user.username },
+        avatar: { avatarId: null },
+        description: { bio: "", statusText: "", pronouns: "" },
+      }[body.field]
+      await db.update(users).set(blank).where(eq(users.id, id))
+      await log(`user.reset.${body.field}`)
+    }
+    await announce(ctx, id)
     return { ok: true }
   })
 

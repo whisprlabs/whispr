@@ -25,10 +25,10 @@ export async function signUp(
   browser: Browser,
   name: string,
   options: BrowserContextOptions = {},
+  username = uniqueName(name.toLowerCase()),
 ): Promise<Person> {
   const context = await browser.newContext(options)
   const page = await context.newPage()
-  const username = uniqueName(name.toLowerCase())
   await page.goto("/app/?new")
   await page.getByLabel("Username").fill(username)
   await page.getByLabel("Display name").fill(name)

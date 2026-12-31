@@ -16,6 +16,7 @@ import { readOutgoing, type Outgoing } from "../lib/media.ts"
 import { usePreferences } from "../lib/preferences.ts"
 import { EmojiPicker } from "../ui/emoji-picker.tsx"
 import { Avatar } from "../ui/avatar.tsx"
+import { Name } from "../ui/badges.tsx"
 import { IconButton } from "../ui/kit.tsx"
 
 interface Pending {
@@ -246,7 +247,7 @@ export function Composer({
               className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm aria-selected:bg-raised"
             >
               <Avatar user={user} size="size-7 text-xs" />
-              <span className="truncate">{user.displayName}</span>
+              <Name user={user} />
               <span className="truncate text-muted">@{user.username}</span>
             </li>
           ))}

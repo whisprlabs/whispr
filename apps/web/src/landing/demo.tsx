@@ -15,6 +15,8 @@ const person = (id: string, displayName: string): PublicUser => ({
   pronouns: "",
   statusText: "",
   avatarId: null,
+  verified: false,
+  staff: false,
 })
 const you = person("5b0e41c7", "You")
 const mika = person("c93fa2d8", "Mika")

@@ -1,4 +1,5 @@
 import type {
+  AccountView,
   AdminOverview,
   ApiErrorBody,
   AuditEntry,
@@ -12,6 +13,7 @@ import type {
   MessagePage,
   NewDevice,
   ProfileBody,
+  OfficialInbox,
   PublicUser,
   ReportBody,
   ReportView,
@@ -117,6 +119,8 @@ export class Api {
   blocks = () => this.#json<PublicUser[]>("GET", "/blocks")
   block = (id: string) => this.#json("PUT", `/blocks/${id}`)
   unblock = (id: string) => this.#json("DELETE", `/blocks/${id}`)
+  official = () => this.#json<OfficialInbox>("GET", "/official")
+  readOfficial = () => this.#json("POST", "/official/read")
   report = (body: ReportBody) => this.#json("POST", "/reports", body)
 
   conversations = () => this.#json<ConversationDetail[]>("GET", "/conversations")
@@ -156,6 +160,9 @@ export class Api {
       "GET",
       `/admin/users?q=${encodeURIComponent(q)}`,
     )
+  adminUser = (id: string) => this.#json<AccountView>("GET", `/admin/users/${id}`)
+  adminModerate = (id: string, body: object) =>
+    this.#json("POST", `/admin/users/${id}/moderate`, body)
   adminSuspend = (id: string, body: object) =>
     this.#json("POST", `/admin/users/${id}/suspend`, body)
   adminAudit = () => this.#json<AuditEntry[]>("GET", "/admin/audit")

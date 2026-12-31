@@ -20,6 +20,7 @@ import { mediaKind } from "../lib/media-kind.ts"
 import { saveFile, useAttachment } from "../lib/media.ts"
 import { linksIn } from "../lib/rich-text.tsx"
 import { Avatar } from "../ui/avatar.tsx"
+import { Badges, Name } from "../ui/badges.tsx"
 import { Button, Dialog, Field, IconButton, Menu, Select, Toggle } from "../ui/kit.tsx"
 import { AddMembers, ReportDialog } from "./dialogs.tsx"
 
@@ -70,7 +71,10 @@ export function InfoPanel({
 
       <div className="flex flex-col items-center gap-1 px-5 pb-5 text-center">
         <Avatar user={peer} group={group} self={detail.kind === "self"} size="size-20 text-2xl" />
-        <p className="mt-2 font-semibold break-words">{titleOf(conversation, me.id)}</p>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 font-semibold">
+          <span className="min-w-0 break-words">{titleOf(conversation, me.id)}</span>
+          <Badges user={peer} />
+        </div>
         {peer && (
           <p className="text-sm text-muted">
             @{peer.username}
@@ -360,7 +364,7 @@ function MemberRow({
     <li className="flex items-center gap-3 py-1.5">
       <Avatar user={user} online={online ?? false} size="size-8 text-xs" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{mine ? "You" : user.displayName}</span>
+        <Name user={mine ? { ...user, displayName: "You" } : user} className="text-sm" />
         <span className="block truncate text-xs text-muted">@{user.username}</span>
       </span>
       {ROLE[role] && <span className="text-xs text-muted">{ROLE[role]}</span>}

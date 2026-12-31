@@ -1,13 +1,20 @@
 import { schema } from "@whispr/database"
-import { idParams, lookupQuery, reportBody, type Contact } from "@whispr/protocol"
-import { and, eq, or } from "drizzle-orm"
+import {
+  OFFICIAL_USERNAME,
+  idParams,
+  lookupQuery,
+  reportBody,
+  type Contact,
+  type OfficialInbox,
+} from "@whispr/protocol"
+import { and, eq, isNull, or } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { approved } from "../auth.ts"
 import type { Context } from "../context.ts"
 import { HttpError, notFound } from "../errors.ts"
 import { blockedEitherWay, contactOf, privacyOf, publicUser } from "../people.ts"
 
-const { blocks, contacts, reports, users } = schema
+const { blocks, contacts, officialMessages, reports, users } = schema
 
 export function peopleRoutes(app: FastifyInstance, ctx: Context) {
   const { db, state, limiter } = ctx
@@ -50,6 +57,38 @@ export function peopleRoutes(app: FastifyInstance, ctx: Context) {
     await db.delete(contacts).where(and(eq(contacts.userId, userId), eq(contacts.contactId, id)))
     // The other side loses sight of this person's presence.
     state.publish([userId, id], { t: "contacts" })
+    return { ok: true }
+  })
+
+  /** There is no route to answer these. */
+  app.get("/official", async (request): Promise<OfficialInbox> => {
+    const { userId } = approved(request)
+    const rows = await db
+      .select()
+      .from(officialMessages)
+      .where(eq(officialMessages.userId, userId))
+      .orderBy(officialMessages.at)
+    if (rows.length === 0) return { from: null, messages: [] }
+    const [sender] = await db.select().from(users).where(eq(users.username, OFFICIAL_USERNAME))
+    return {
+      from: sender?.verified && sender.staff ? publicUser(sender, true) : null,
+      messages: rows.map(({ id, body, at, readAt }) => ({
+        id,
+        body,
+        at: at.toISOString(),
+        read: readAt !== null,
+      })),
+    }
+  })
+
+  app.post("/official/read", async (request) => {
+    const { userId } = approved(request)
+    await db
+      .update(officialMessages)
+      .set({ readAt: new Date() })
+      .where(and(eq(officialMessages.userId, userId), isNull(officialMessages.readAt)))
+    // Their other devices drop the count too.
+    state.publish([userId], { t: "official" })
     return { ok: true }
   })
 

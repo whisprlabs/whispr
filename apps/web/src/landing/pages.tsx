@@ -179,6 +179,10 @@ const Privacy = () => (
           "How far each person has got in a conversation. Shown to others only if you both allow receipts.",
         ],
         ["Reports", "What the person reporting wrote and chose to include."],
+        [
+          "Messages from staff",
+          "What this server's staff send you from the official account. These aren't end-to-end encrypted, are marked that way, and go after 90 days.",
+        ],
       ]}
     />
     <h2>What isn't</h2>
@@ -281,7 +285,8 @@ const Transparency = () => (
     <h2>Moderation</h2>
     <p>
       Admins see reports, with only the messages the reporter chose to include. They can suspend
-      accounts, and every such action is logged with a name and a reason. They can't open
+      accounts, clear a name, picture or description, give badges, and send a message that is marked
+      as not encrypted. Every one of these is logged with a name and a reason. They can't open
       conversations.
     </p>
   </Page>

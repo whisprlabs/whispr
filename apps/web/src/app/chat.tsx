@@ -25,6 +25,7 @@ import { attempt, client, toast, useApp, useMessages } from "../lib/client.ts"
 import { dayLabel, fileLabel, nameIn, peerOf, sameDay, titleOf } from "../lib/format.ts"
 import { QUICK } from "../lib/emoji.ts"
 import { Avatar } from "../ui/avatar.tsx"
+import { Badges } from "../ui/badges.tsx"
 import { Button, Dialog, IconButton, Spinner, type MenuItem } from "../ui/kit.tsx"
 import { Composer, type ComposerHandle } from "./composer.tsx"
 import { ForwardDialog, VerifyDialog } from "./dialogs.tsx"
@@ -265,7 +266,10 @@ export function Chat({ conversation }: { conversation: Conversation }) {
               size="size-9 text-xs"
             />
             <span className="min-w-0">
-              <h2 className="truncate text-sm font-semibold">{titleOf(conversation, me.id)}</h2>
+              <span className="flex items-center gap-1.5">
+                <h2 className="truncate text-sm font-semibold">{titleOf(conversation, me.id)}</h2>
+                <Badges user={peer} />
+              </span>
               <span className="flex items-center gap-1.5 truncate text-xs text-muted">
                 {verified ? (
                   <ShieldCheck

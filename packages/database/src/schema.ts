@@ -30,6 +30,9 @@ export const users = pgTable("users", {
   role: text("role", { enum: ["user", "admin"] })
     .notNull()
     .default("user"),
+  /** Shown next to the name. Only admins set these, and they give no rights of their own. */
+  verified: boolean("verified").notNull().default(false),
+  staff: boolean("staff").notNull().default(false),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   createdDay: date("created_day").notNull().defaultNow(),
 })
@@ -236,6 +239,21 @@ export const reports = pgTable(
       .on(t.createdAt)
       .where(sql`resolved_at is null`),
   ],
+)
+
+/** Written by an admin, readable by the server, and never part of an encrypted conversation. */
+export const officialMessages = pgTable(
+  "official_messages",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    at: now("at"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [index("official_messages_user").on(t.userId)],
 )
 
 export const auditLog = pgTable("audit_log", {
