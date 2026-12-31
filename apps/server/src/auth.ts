@@ -17,9 +17,7 @@ export async function startSession(
   deviceId: string,
 ): Promise<void> {
   const token = newToken()
-  await db
-    .insert(sessions)
-    .values({ tokenHash: sha256(token), deviceId, expiresAt: sessionEnd() })
+  await db.insert(sessions).values({ tokenHash: sha256(token), deviceId, expiresAt: sessionEnd() })
   void reply.setCookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400 })
 }
 export const clearSession = (reply: FastifyReply) => reply.clearCookie(COOKIE, cookieOptions)

@@ -80,9 +80,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Context) {
     administrator(request)
     const rows = await db.select().from(reports).orderBy(desc(reports.createdAt)).limit(100)
     const ids = rows.flatMap((row) => [row.reporterId, row.reportedId]).filter((id) => id !== null)
-    const people = ids.length
-      ? await db.select().from(users).where(inArray(users.id, ids))
-      : []
+    const people = ids.length ? await db.select().from(users).where(inArray(users.id, ids)) : []
     const find = (id: string | null) => {
       const user = people.find((person) => person.id === id)
       return user ? publicUser(user, false) : null
@@ -119,7 +117,12 @@ export function adminRoutes(app: FastifyInstance, ctx: Context) {
   app.get("/admin/users", async (request) => {
     administrator(request)
     const { q } = z
-      .object({ q: z.string().regex(/^[a-z0-9_]{0,24}$/).default("") })
+      .object({
+        q: z
+          .string()
+          .regex(/^[a-z0-9_]{0,24}$/)
+          .default(""),
+      })
       .parse(request.query)
     const rows = await db
       .select()

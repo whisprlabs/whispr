@@ -1,0 +1,132 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-text: var(--brand-text);
+  --color-own: var(--own);
+  --color-own-text: var(--own-text);
+  --color-own-muted: var(--own-muted);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #09090b;
+  --surface: #18181b;
+  --raised: #27272a;
+  --line: #27272a;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --brand: #f43f5e;
+  --brand-text: #fb7185;
+  --own: #4a1022;
+  --own-text: #fff1f3;
+  --own-muted: #f0abb8;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --danger: #f87171;
+}
+[data-theme="amoled"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #101012;
+  --raised: #202023;
+  --line: #202023;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f4f4f5;
+  --raised: #e4e4e7;
+  --line: #e4e4e7;
+  --text: #18181b;
+  --muted: #5b5b64;
+  --brand: #f43f5e;
+  --brand-text: #be123c;
+  --own: #ffe4e8;
+  --own-text: #3f0716;
+  --own-muted: #8f2741;
+  --ok: #15803d;
+  --warn: #a16207;
+  --danger: #b91c1c;
+}
+
+@layer base {
+  html {
+    font-size: calc(16px * var(--font-scale, 1));
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+  * {
+    border-color: var(--line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--raised) transparent;
+  }
+  button:not(:disabled),
+  a[href],
+  summary,
+  select,
+  label:has(input),
+  [role="menuitem"],
+  [role="switch"]:not(:disabled) {
+    cursor: pointer;
+  }
+  :disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: #f43f5e55;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  [data-motion="reduced"] *,
+  [data-motion="reduced"] ::before,
+  [data-motion="reduced"] ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes typing {
+  50% {
+    opacity: 0.25;
+  }
+}
+@utility animate-pop {
+  animation: pop 120ms ease-out;
+}

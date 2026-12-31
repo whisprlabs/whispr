@@ -1,0 +1,39 @@
+name: whispr
+
+services:
+  whispr:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://whispr:${POSTGRES_PASSWORD:?Set it in .env}@postgres:5432/whispr
+      ORIGIN: ${ORIGIN:?Set it in .env, for example https://chat.example.org}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-x-forwarded-for}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Only your reverse proxy should reach this. It has no TLS of its own.
+    ports: ["127.0.0.1:${PORT:-4600}:4600"]
+    volumes: ["blobs:/data"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: whispr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: whispr
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "whispr"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  postgres:
+  blobs:

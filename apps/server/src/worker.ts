@@ -42,9 +42,7 @@ export async function cleanUp({ db, blobs: files }: Context): Promise<void> {
 
   await db
     .delete(conversations)
-    .where(
-      notExists(db.select().from(members).where(eq(members.conversationId, conversations.id))),
-    )
+    .where(notExists(db.select().from(members).where(eq(members.conversationId, conversations.id))))
 
   // Silent devices would otherwise keep receiving keys forever.
   await db

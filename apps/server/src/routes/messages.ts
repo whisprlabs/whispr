@@ -55,7 +55,11 @@ export function messageRoutes(app: FastifyInstance, ctx: Context) {
 
   /** Taking the row lock here is what gives a conversation one agreed order. */
   async function lockConversation(tx: Transaction, id: string) {
-    const [row] = await tx.select().from(conversations).where(eq(conversations.id, id)).for("update")
+    const [row] = await tx
+      .select()
+      .from(conversations)
+      .where(eq(conversations.id, id))
+      .for("update")
     if (!row) throw notFound("Conversation not found")
     return row
   }

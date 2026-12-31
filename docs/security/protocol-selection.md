@@ -6,12 +6,12 @@ Decided before implementation, December 2026.
 
 ## What was compared
 
-| Option | License | Browser | Groups and multi-device | Verdict |
-| --- | --- | --- | --- | --- |
-| `ts-mls` 2.x (RFC 9420) | MIT | Yes, WebCrypto | Native, one tree of devices | **Chosen** |
-| `@signalapp/libsignal-client` | AGPL-3.0 | No, Node native module | Pairwise sessions plus Sender Keys | No browser build |
-| `@wireapp/core-crypto` (OpenMLS) | GPL-3.0 | Yes, WASM | Native | Strong option. Heavier, and its API is shaped around Wire's own delivery service |
-| `@matrix-org/matrix-sdk-crypto-wasm` | Apache-2.0 | Yes, WASM | Megolm | Weaker group forward secrecy, tied to Matrix events |
+| Option                               | License    | Browser                | Groups and multi-device            | Verdict                                                                          |
+| ------------------------------------ | ---------- | ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------- |
+| `ts-mls` 2.x (RFC 9420)              | MIT        | Yes, WebCrypto         | Native, one tree of devices        | **Chosen**                                                                       |
+| `@signalapp/libsignal-client`        | AGPL-3.0   | No, Node native module | Pairwise sessions plus Sender Keys | No browser build                                                                 |
+| `@wireapp/core-crypto` (OpenMLS)     | GPL-3.0    | Yes, WASM              | Native                             | Strong option. Heavier, and its API is shaped around Wire's own delivery service |
+| `@matrix-org/matrix-sdk-crypto-wasm` | Apache-2.0 | Yes, WASM              | Megolm                             | Weaker group forward secrecy, tied to Matrix events                              |
 
 ## Ciphersuite
 
@@ -28,4 +28,4 @@ The suite is fixed in code. There is no negotiation, so there is nothing to down
 
 ## What MLS does not do
 
-MLS assumes an *authentication service* that says which key belongs to whom. Whispr's server hands out device keys, so a malicious server could hand out a wrong one. Clients remember every device key they have seen, show a notice when one appears, and let people compare a safety number out of band. See [THREAT_MODEL.md](../../THREAT_MODEL.md).
+MLS assumes an _authentication service_ that says which key belongs to whom. Whispr's server hands out device keys, so a malicious server could hand out a wrong one. Clients remember every device key they have seen, show a notice when one appears, and let people compare a safety number out of band. See [THREAT_MODEL.md](../../THREAT_MODEL.md).

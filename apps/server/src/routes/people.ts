@@ -40,17 +40,14 @@ export function peopleRoutes(app: FastifyInstance, ctx: Context) {
     const online = await state.online(ids)
     return rows.map(({ user }) => ({
       user: publicUser(user, mutual.has(user.id)),
-      online:
-        online.has(user.id) && mutual.has(user.id) && privacyOf(user).presence === "contacts",
+      online: online.has(user.id) && mutual.has(user.id) && privacyOf(user).presence === "contacts",
     }))
   })
 
   app.delete("/contacts/:id", async (request) => {
     const { userId } = approved(request)
     const { id } = idParams.parse(request.params)
-    await db
-      .delete(contacts)
-      .where(and(eq(contacts.userId, userId), eq(contacts.contactId, id)))
+    await db.delete(contacts).where(and(eq(contacts.userId, userId), eq(contacts.contactId, id)))
     state.publish([userId], { t: "contacts" })
     return { ok: true }
   })

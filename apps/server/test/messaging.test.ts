@@ -61,7 +61,9 @@ describe("direct messages", () => {
     expect(sent).toContain("ciphertext")
     for (const word of [secret, caption, "vault combination 7731", "vault.txt"]) {
       const encoded = [0, 1, 2].map((pad) =>
-        Buffer.from("x".repeat(pad) + word).toString("base64").slice(pad ? 4 : 0, -4),
+        Buffer.from("x".repeat(pad) + word)
+          .toString("base64")
+          .slice(pad ? 4 : 0, -4),
       )
       for (const form of [word, ...encoded]) {
         expect(form.length).toBeGreaterThan(6)

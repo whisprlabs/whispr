@@ -218,7 +218,7 @@ export class Api {
     let loaded = 0
     const reader = response.body.getReader()
     for (let part = await reader.read(); !part.done; part = await reader.read()) {
-      chunks.push(part.value as Uint8Array<ArrayBuffer>)
+      chunks.push(part.value)
       loaded += part.value.length
       options.onProgress(loaded / total)
     }

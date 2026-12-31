@@ -9,7 +9,6 @@ import {
 import { and, eq } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import type { WebSocket } from "ws"
-import { authenticate } from "./auth.ts"
 import type { Auth, Context } from "./context.ts"
 import { acknowledge } from "./delivery.ts"
 import { privacyOf } from "./people.ts"
@@ -147,10 +146,7 @@ export class Gateway {
   }
 
   async #refreshApproval(auth: Auth) {
-    const [device] = await this.#ctx.db
-      .select()
-      .from(devices)
-      .where(eq(devices.id, auth.deviceId))
+    const [device] = await this.#ctx.db.select().from(devices).where(eq(devices.id, auth.deviceId))
     auth.approved = device?.approvedAt != null && device.revokedAt === null
   }
 

@@ -2,8 +2,8 @@ import { schema, type Database } from "@whispr/database"
 import type { Audience, PrivacySettings, PublicUser } from "@whispr/protocol"
 import { and, eq, inArray, or } from "drizzle-orm"
 
-const { blocks, contacts, members, users } = schema
-export type UserRow = typeof users.$inferSelect
+const { blocks, contacts, members } = schema
+export type UserRow = typeof schema.users.$inferSelect
 
 export const privacyOf = (user: Pick<UserRow, "privacy">) => user.privacy as PrivacySettings
 

@@ -28,9 +28,9 @@ describe("several devices", () => {
     expect(laptop.client.me?.deviceApproved).toBe(false)
     expect((await laptop.call("GET", "/conversations")).status).toBe(403)
     expect((await laptop.call("GET", `/conversations/${chat}/messages?after=0`)).status).toBe(403)
-    expect(await laptop.call("POST", `/devices/${laptop.client.me!.deviceId}/approve`)).toMatchObject(
-      { status: 403 },
-    )
+    expect(
+      await laptop.call("POST", `/devices/${laptop.client.me!.deviceId}/approve`),
+    ).toMatchObject({ status: 403 })
 
     await phone.client.api.approveDevice(laptop.client.me!.deviceId)
     await until(() => laptop.client.conversations.get(chat)?.ready, "the laptop to get keys")

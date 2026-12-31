@@ -111,7 +111,13 @@ describe("a member with a modified client", () => {
     const evict = { ...base, clientId: randomUUID(), welcome: null, added: [], removed: [bobs] }
     expect((await alice.call("POST", `/conversations/${chat}/commits`, evict)).status).toBe(403)
     const outsider = mallory.client.me!.deviceId
-    const sneak = { ...base, clientId: randomUUID(), welcome: "AAAA", added: [outsider], removed: [] }
+    const sneak = {
+      ...base,
+      clientId: randomUUID(),
+      welcome: "AAAA",
+      added: [outsider],
+      removed: [],
+    }
     expect((await alice.call("POST", `/conversations/${chat}/commits`, sneak)).status).toBe(409)
     const reset = {
       ...base,
@@ -247,9 +253,9 @@ describe("people", () => {
       privacy: { ...privacy, profile: "contacts", messages: "contacts" },
     })
     expect((await mallory.client.api.lookup("shy")).bio).toBe("")
-    await expect(
-      mallory.client.open({ kind: "dm", userId: shy.id }),
-    ).rejects.toMatchObject({ code: "not_accepting_messages" })
+    await expect(mallory.client.open({ kind: "dm", userId: shy.id })).rejects.toMatchObject({
+      code: "not_accepting_messages",
+    })
     await shy.client.updateMe({ privacy: { ...privacy, discoverable: false } })
     await expect(mallory.client.api.lookup("shy")).rejects.toMatchObject({ status: 404 })
   })
@@ -260,7 +266,8 @@ describe("people", () => {
     const id = await befriend(a, b)
     await a.client.updateMe({ username: "newname" })
     await until(
-      () => b.client.conversations.get(id)?.detail.members.some((m) => m.user.username === "newname"),
+      () =>
+        b.client.conversations.get(id)?.detail.members.some((m) => m.user.username === "newname"),
       "the new name",
     )
     await expect(b.client.updateMe({ username: "newname" })).rejects.toMatchObject({ status: 409 })
@@ -277,10 +284,7 @@ describe("moderation", () => {
       expect((await alice.call("GET", `/admin/${path}`)).status).toBe(403)
     }
     const { db } = server.ctx
-    await db
-      .update(schema.users)
-      .set({ role: "admin" })
-      .where(eq(schema.users.id, admin.id))
+    await db.update(schema.users).set({ role: "admin" }).where(eq(schema.users.id, admin.id))
     await alice.client.api.report({
       userId: target.id,
       reason: "spam",

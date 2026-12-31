@@ -51,10 +51,12 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
 
   async function storeKeyPackages(tx: Transaction, deviceId: string, keys: NewDevice | KeySet) {
     await tx.delete(keyPackages).where(eq(keyPackages.deviceId, deviceId))
-    await tx.insert(keyPackages).values([
-      ...keys.keyPackages.map((data) => ({ deviceId, data })),
-      { deviceId, data: keys.lastResort, lastResort: true },
-    ])
+    await tx
+      .insert(keyPackages)
+      .values([
+        ...keys.keyPackages.map((data) => ({ deviceId, data })),
+        { deviceId, data: keys.lastResort, lastResort: true },
+      ])
   }
   type KeySet = Pick<NewDevice, "keyPackages" | "lastResort">
 
@@ -206,10 +208,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
   app.post("/auth/logout", async (request, reply) => {
     const auth = signedIn(request)
     // The client wipes its keys on the way out, so the device can never come back.
-    await db
-      .update(devices)
-      .set({ revokedAt: new Date() })
-      .where(eq(devices.id, auth.deviceId))
+    await db.update(devices).set({ revokedAt: new Date() }).where(eq(devices.id, auth.deviceId))
     await db.delete(sessions).where(eq(sessions.deviceId, auth.deviceId))
     clearSession(reply)
     disconnect(auth.userId, [auth.deviceId])
@@ -316,9 +315,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     const updated = await db
       .update(devices)
       .set({ approvedAt: new Date() })
-      .where(
-        and(eq(devices.id, id), eq(devices.userId, auth.userId), isNull(devices.revokedAt)),
-      )
+      .where(and(eq(devices.id, id), eq(devices.userId, auth.userId), isNull(devices.revokedAt)))
       .returning()
     if (updated.length === 0) throw notFound("That device is gone")
     await rosterChanged(auth.userId)
@@ -332,9 +329,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     const updated = await db
       .update(devices)
       .set({ revokedAt: new Date() })
-      .where(
-        and(eq(devices.id, id), eq(devices.userId, auth.userId), isNull(devices.revokedAt)),
-      )
+      .where(and(eq(devices.id, id), eq(devices.userId, auth.userId), isNull(devices.revokedAt)))
       .returning()
     if (updated.length === 0) throw notFound("That device is gone")
     await db.delete(sessions).where(eq(sessions.deviceId, id))
@@ -349,10 +344,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     await confirmPassword(auth.userId, passwordConfirmBody.parse(request.body).password)
     const revoked = await db.transaction(async (tx) => {
       const ids = await revokeOthers(tx, auth.userId, auth.deviceId)
-      await tx
-        .update(devices)
-        .set({ approvedAt: new Date() })
-        .where(eq(devices.id, auth.deviceId))
+      await tx.update(devices).set({ approvedAt: new Date() }).where(eq(devices.id, auth.deviceId))
       return ids
     })
     disconnect(auth.userId, revoked)

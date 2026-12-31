@@ -84,7 +84,9 @@ export async function applyContent(
     const { settings } = conversation
     // A newcomer has no name yet and accepts it from whoever added them. Later changes need rights.
     if (isGroup && !isAdmin && settings.name) return nothing
-    const next = isGroup ? { ...settings, name, description, expiresIn } : { ...settings, expiresIn }
+    const next = isGroup
+      ? { ...settings, name, description, expiresIn }
+      : { ...settings, expiresIn }
     const notes: Notice[] = []
     if (isGroup && settings.name && name !== settings.name) {
       notes.push({ type: "renamed", name, by: senderId })

@@ -124,8 +124,7 @@ export async function loadDetails(
         const self = user.id === viewerId
         const accepted = member.state === "active"
         // Read receipts are reciprocal, and nothing leaks before a request is accepted.
-        const readVisible =
-          self || (accepted && viewerShares && privacyOf(user).readReceipts)
+        const readVisible = self || (accepted && viewerShares && privacyOf(user).readReceipts)
         return {
           user: publicUser(user, contacts.has(user.id)),
           role: member.role,

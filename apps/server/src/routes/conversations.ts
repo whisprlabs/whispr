@@ -221,11 +221,7 @@ export function conversationRoutes(app: FastifyInstance, ctx: Context) {
       .update(members)
       .set({ role })
       .where(
-        and(
-          eq(members.conversationId, id),
-          eq(members.userId, userId),
-          ne(members.role, "owner"),
-        ),
+        and(eq(members.conversationId, id), eq(members.userId, userId), ne(members.role, "owner")),
       )
       .returning()
     if (changed.length === 0) throw notFound("That person isn't in the group")

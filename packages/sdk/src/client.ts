@@ -46,6 +46,7 @@ const KEY_PACKAGES = 30
 const DAY = 86_400_000
 /** Sorts after every real sequence number until the server assigns one. */
 const PENDING_ORDER = 1e15
+const RETRY_MS = 2000
 const COMMIT_ATTEMPTS = 6
 
 interface Group {
@@ -103,6 +104,8 @@ export class WhisprClient {
   #identity: Identity | null = null
   #expiryTimer: ReturnType<typeof setInterval> | undefined
   #syncing: Promise<void> | null = null
+  #retryTimer: ReturnType<typeof setTimeout> | undefined
+  #retryDelay = RETRY_MS
   #noticeCount = 0
 
   constructor(transport: Transport, store: Store) {
@@ -121,8 +124,8 @@ export class WhisprClient {
   on<K extends keyof ClientEventMap>(type: K, listener: (payload: ClientEventMap[K]) => void) {
     const set = this.#listeners.get(type) ?? new Set()
     this.#listeners.set(type, set)
-    set.add(listener as (payload: never) => void)
-    return () => void set.delete(listener as (payload: never) => void)
+    set.add(listener)
+    return () => void set.delete(listener)
   }
   #emit<K extends keyof ClientEventMap>(type: K, payload: ClientEventMap[K]) {
     for (const listener of this.#listeners.get(type) ?? []) listener(payload as never)
@@ -188,6 +191,11 @@ export class WhisprClient {
   recover = (form: { username: string; code: string; newPassword: string }, device: string) =>
     this.#enter(device, (keys) => this.api.recover({ ...form, device: keys }))
 
+  /** This device's own public key, read from local storage and never from the server. */
+  get deviceKey(): string {
+    return bytesToBase64(this.#identity!.publicKey)
+  }
+
   /** Loads the last session from this device. Works offline. */
   async restore(): Promise<boolean> {
     this.#identity = (await this.#store.get<Identity>("identity")) ?? null
@@ -211,9 +219,8 @@ export class WhisprClient {
       const detail = await this.#store.get<ConversationDetail>(key)
       if (detail) await this.#adopt(detail, false)
     }
-    const expiring = await this.#store.get<[string, { conversationId: string; at: number }][]>(
-      "expiring",
-    )
+    const expiring =
+      await this.#store.get<[string, { conversationId: string; at: number }][]>("expiring")
     for (const [id, entry] of expiring ?? []) this.#expiring.set(id, entry)
     return true
   }
@@ -225,9 +232,14 @@ export class WhisprClient {
   }
   stop() {
     this.#socket.stop()
+    clearTimeout(this.#retryTimer)
+    this.#retryTimer = undefined
     clearInterval(this.#expiryTimer)
   }
-  reconnect = () => this.#socket.retryNow()
+  reconnect() {
+    this.#socket.retryNow()
+    if (this.#retryTimer) void this.#flushOutbox()
+  }
 
   async logout() {
     this.stop()
@@ -255,7 +267,10 @@ export class WhisprClient {
     try {
       await this.#refreshMe()
     } catch (error) {
-      if (error instanceof ApiError && (error.status === 401 || error.code === "account_suspended")) {
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 || error.code === "account_suspended")
+      ) {
         this.stop()
         await this.#wipe()
       }
@@ -444,8 +459,7 @@ export class WhisprClient {
   async #recount(id: string) {
     const conversation = this.conversations.get(id)
     if (!conversation) return
-    const readSeq =
-      conversation.detail.members.find((m) => m.user.id === this.me?.id)?.readSeq ?? 0
+    const readSeq = conversation.detail.members.find((m) => m.user.id === this.me?.id)?.readSeq ?? 0
     const recent = await this.#store.messages(id, Infinity, 100)
     const unread = recent.filter(
       (m) => m.kind !== "notice" && m.senderId !== this.me?.id && (m.seq ?? 0) > readSeq,
@@ -495,7 +509,9 @@ export class WhisprClient {
     const { conversationId: id, generation, seq, welcome } = envelope
     const current = this.#groups.get(id)
     const stale =
-      current && (current.generation > generation || (current.generation === generation && current.cursor >= seq))
+      current &&
+      (current.generation > generation ||
+        (current.generation === generation && current.cursor >= seq))
     if (!stale) {
       try {
         if (!this.conversations.has(id)) await this.#fetchDetail(id)
@@ -506,7 +522,8 @@ export class WhisprClient {
         }
         if (!own) throw new CryptoError("No matching key package")
         const state = await mls.join(welcome, own, id, generation)
-        const rejoined = current !== undefined || (await this.#store.get(`rejoin:${id}`)) !== undefined
+        const rejoined =
+          current !== undefined || (await this.#store.get(`rejoin:${id}`)) !== undefined
         await this.#saveGroup(
           id,
           { generation, state, cursor: seq, pending: null },
@@ -598,7 +615,15 @@ export class WhisprClient {
   ) {
     const conversation = this.conversations.get(id)!
     const result = await applyContent(
-      { conversation, senderId, at, seq, order: seq, status: "sent", noticeId: crypto.randomUUID() },
+      {
+        conversation,
+        senderId,
+        at,
+        seq,
+        order: seq,
+        status: "sent",
+        noticeId: crypto.randomUUID(),
+      },
       content,
       (messageId) => this.#store.message(messageId),
     )
@@ -613,7 +638,8 @@ export class WhisprClient {
 
   async #afterChange(id: string, changed: LocalMessage[], settings?: ConversationSettings) {
     for (const message of changed) {
-      if (message.expiresAt) this.#expiring.set(message.id, { conversationId: id, at: message.expiresAt })
+      if (message.expiresAt)
+        this.#expiring.set(message.id, { conversationId: id, at: message.expiresAt })
     }
     if (changed.some((message) => message.expiresAt)) await this.#saveExpiring()
     await this.#recount(id)
@@ -720,7 +746,8 @@ export class WhisprClient {
         removed: remove.filter((device) => !add.includes(device)),
       })
       await this.#saveGroup(id, { ...base, state: prepared.next, cursor: seq, pending: null })
-      if (!found) await this.#noteMembership(id, base.state, prepared.next, this.#identity!.deviceId)
+      if (!found)
+        await this.#noteMembership(id, base.state, prepared.next, this.#identity!.deviceId)
       await this.#update(id, { ready: true })
       return "done"
     } catch (error) {
@@ -746,7 +773,19 @@ export class WhisprClient {
   async #queue(conversationId: string, clientId: string, content: Content) {
     const entry: OutboxEntry = { clientId, conversationId, content, queuedAt: Date.now() }
     await this.#store.write({ set: { [`outbox:${clientId}`]: entry } })
-    void this.#lock(conversationId, () => this.#deliver(entry)).catch((error) => this.#problem(error))
+    void this.#lock(conversationId, () => this.#deliver(entry)).catch((error) =>
+      this.#problem(error),
+    )
+  }
+
+  /** A request can fail while the socket stays up, so sending needs its own way to try again. */
+  #retrySoon() {
+    if (this.#retryTimer) return
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = undefined
+      void this.#flushOutbox()
+    }, this.#retryDelay)
+    this.#retryDelay = Math.min(this.#retryDelay * 2, 60_000)
   }
 
   async #flushOutbox() {
@@ -786,6 +825,7 @@ export class WhisprClient {
             ciphertext: sealed.ciphertext,
           })
           if (seq === spent.cursor + 1) await this.#saveGroup(id, { ...spent, cursor: seq })
+          this.#retryDelay = RETRY_MS
           await this.#confirmSent(id, clientId, seq, Date.parse(at))
           return
         } catch (error) {
@@ -802,6 +842,7 @@ export class WhisprClient {
         return
       }
       await this.#setStatus(clientId, "retrying")
+      this.#retrySoon()
       if (!(error instanceof NetworkError)) throw error
     }
   }
@@ -959,10 +1000,7 @@ export class WhisprClient {
   async deleteLocally(message: LocalMessage) {
     await this.#store.write({
       deleteMessages: [message.id],
-      delete: [
-        `outbox:${message.id}`,
-        ...(message.file ? [`file:${message.file.blobId}`] : []),
-      ],
+      delete: [`outbox:${message.id}`, ...(message.file ? [`file:${message.file.blobId}`] : [])],
     })
     this.#expiring.delete(message.id)
     await this.#recount(message.conversationId)

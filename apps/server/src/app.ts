@@ -97,7 +97,8 @@ export async function buildApp(config: Config, logStream?: Writable) {
       return send(400, "bad_request", `${where ? `${where}: ` : ""}${issue?.message ?? "Invalid"}`)
     }
     const status = "statusCode" in error ? (error.statusCode ?? 500) : 500
-    if (status < 500) return send(status, status === 413 ? "too_large" : "bad_request", "Bad request")
+    if (status < 500)
+      return send(status, status === 413 ? "too_large" : "bad_request", "Bad request")
     // Query errors carry their parameters in the message, so only the frames are logged.
     const frames = error.stack?.split("\n").filter((line) => /^\s+at /.test(line))
     const cause = (error.cause as { code?: string } | undefined)?.code

@@ -1,0 +1,47 @@
+# Privacy architecture
+
+What the server stores, why, and when it goes. The schema is in [`packages/database/src/schema.ts`](packages/database/src/schema.ts) and the deleting happens in [`apps/server/src/worker.ts`](apps/server/src/worker.ts), which runs every hour. If this page and the code disagree, that's a bug.
+
+## Stored on the server
+
+| Data                       | Readable by the server                                         | Why                                        | Kept until                                    |
+| -------------------------- | -------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------- |
+| Username, password hash    | Username yes, password no                                      | Signing in, being found                    | Account deletion                              |
+| Profile                    | Yes: display name, bio, pronouns, status, picture              | Shown to people your settings allow        | You change it                                 |
+| Day you joined             | Yes, day only                                                  | Handling abuse                             | Account deletion                              |
+| Devices                    | Yes: name, public keys, when added, last active day            | Encrypting to each one, letting you review | Removed by you, or after 120 inactive days    |
+| Sessions                   | Hash only                                                      | Staying signed in                          | Sign out or expiry                            |
+| Recovery codes             | Hash only                                                      | Getting back in without an email           | Used or replaced                              |
+| Contacts and blocks        | Yes                                                            | Enforcing who may reach you                | You remove them                               |
+| Conversations              | Yes: members, roles, kind. **Not** group names or descriptions | Delivery and permissions                   | The last member leaves                        |
+| Messages                   | Sender, time, size, order. **Not** content or type             | Delivery to devices that are offline       | Every device has it plus one hour, or 30 days |
+| Read and delivered markers | Yes                                                            | Receipts, and knowing what can be deleted  | The conversation ends                         |
+| Files                      | Size and uploader. **Not** content, name or type               | Delivery                                   | 30 days                                       |
+| Reports                    | Yes, including messages the reporter chose to attach           | Moderation                                 | 90 days after they are resolved               |
+| Admin actions              | Yes                                                            | Holding admins to account                  | One year                                      |
+
+Messages are padded by MLS to blur their size, but large and small ones can still be told apart.
+
+## Never stored
+
+- **IP addresses.** They pass through memory for rate limits, as an HMAC with a random key made at every start. They are in no table and no log. A test plants a marked address and searches the database dump and the logs for it.
+- **Last seen times.** Presence is live only. The server keeps the day a device was last active, not the hour, and shows it to nobody but you.
+- **Typing.** Forwarded and forgotten.
+- **Analytics.** There are none, and pages make no requests to other sites.
+
+Something in front of the server, such as a hosting company or a proxy, may keep its own connection logs. Whispr can't change that.
+
+## On your device
+
+Messages, files, keys and drafts are in IndexedDB, sealed with AES-256-GCM under a key the browser won't export. This protects a copied browser profile from a quick look. It doesn't protect against someone who can run code as you. Message ids, conversation ids and sort order are not sealed.
+
+Theme, notification and layout choices are in local storage.
+
+## Choices worth knowing about
+
+- **No link previews.** Making one tells somebody's server what you're discussing.
+- **Notifications are generic by default**, because operating systems keep a history of them. They only work while a tab is open, so no push service is involved.
+- **Reports are the only way plaintext reaches the server**, and only what the reporter ticks a box for.
+- **Profile links** put the username after `#`, which browsers don't send to servers.
+- **Requests hide you.** Someone who writes to you for the first time gets no receipts and no presence until you accept.
+- **Deleting an account** removes the rows above at once. Copies on other people's devices stay, and so do an operator's own backups until they expire.

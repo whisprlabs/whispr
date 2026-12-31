@@ -27,7 +27,7 @@ export async function startPostgres(dir: string, persistent: boolean) {
     postgresFlags: ["-c", "listen_addresses=127.0.0.1"],
     onLog: () => undefined,
     onError: (error) => {
-      if (error) console.error(String(error))
+      if (error) console.error(error)
     },
   })
   if (!existsSync(join(dir, "PG_VERSION"))) await server.initialise()
