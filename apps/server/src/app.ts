@@ -35,7 +35,7 @@ export async function buildApp(config: Config, logStream?: Writable) {
     db,
     state,
     blobs,
-    limiter: new RateLimiter(state, config.RATE_LIMIT_SCALE),
+    limiter: new RateLimiter(config.RATE_LIMIT_SCALE),
     startedAt: Date.now(),
     connections: () => gateway.size,
   }
@@ -168,7 +168,7 @@ export async function buildApp(config: Config, logStream?: Writable) {
   app.addHook("preClose", () => gateway.drain())
   app.addHook("onClose", async () => {
     await stopWorker?.()
-    await state.close()
+    state.close()
     await pool.end()
   })
   return { app, ctx }

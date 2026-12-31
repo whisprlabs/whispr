@@ -93,7 +93,7 @@ export function conversationRoutes(app: FastifyInstance, ctx: Context) {
   app.post("/conversations", async (request) => {
     const { userId } = approved(request)
     const body = createConversationBody.parse(request.body)
-    await limiter.hit("create", userId, 40, 3600)
+    limiter.hit("create", userId, 40, 3600)
 
     if (body.kind === "group") {
       const others = [...new Set(body.userIds)].filter((id) => id !== userId)

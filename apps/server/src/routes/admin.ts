@@ -25,7 +25,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Context) {
   /** Sensitive actions need the password again, so a stolen session is not enough. */
   async function confirmed(request: FastifyRequest) {
     const auth = administrator(request)
-    await limiter.hit("confirm", auth.userId, 10, 900)
+    limiter.hit("confirm", auth.userId, 10, 900)
     const { password } = passwordConfirmBody.parse(request.body)
     const [user] = await db.select().from(users).where(eq(users.id, auth.userId))
     if (!(await verifyPassword(password, user?.passwordHash))) {

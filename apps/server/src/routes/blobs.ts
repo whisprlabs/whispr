@@ -29,7 +29,7 @@ export function blobRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post("/blobs", { bodyLimit: SEALED_LIMIT }, async (request) => {
     const { userId } = approved(request)
-    await limiter.hit("upload", userId, 120, 3600)
+    limiter.hit("upload", userId, 120, 3600)
     const { conversationId } = blobQuery.parse(request.query)
     if (conversationId) await requireMember(conversationId, userId)
     if (!request.body) throw new HttpError(400, "bad_request", "The file is empty")

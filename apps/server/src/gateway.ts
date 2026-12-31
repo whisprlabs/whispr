@@ -68,7 +68,10 @@ export class Gateway {
       if (!alive) return socket.terminate()
       alive = false
       socket.ping()
-      if (auth.approved) void this.#ctx.state.setOnline(auth.userId, true)
+      if (!auth.approved) return
+      this.#ctx.state.setOnline(auth.userId, true).catch((error: Error) => {
+        console.error("presence:", error.message)
+      })
     }, HEARTBEAT_MS)
     const refill = setInterval(() => (budget = EVENTS_PER_SECOND), 1000)
 
@@ -78,7 +81,10 @@ export class Gateway {
         return
       }
       if (event.t === "account" && !auth.approved) {
-        void this.#refreshApproval(auth).then(() => this.#send(socket, event))
+        this.#refreshApproval(auth).then(
+          () => this.#send(socket, event),
+          () => socket.close(1011, "internal error"),
+        )
         return
       }
       if (auth.approved || event.t === "account") this.#send(socket, event)

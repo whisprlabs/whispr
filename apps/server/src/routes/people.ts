@@ -15,8 +15,8 @@ export function peopleRoutes(app: FastifyInstance, ctx: Context) {
   /** Exact match only. There is no prefix search to scrape. */
   app.get("/users/lookup", async (request) => {
     const { userId } = approved(request)
-    await limiter.hit("lookup", userId, 30, 60)
-    await limiter.hit("lookup-day", userId, 300, 86_400)
+    limiter.hit("lookup", userId, 30, 60)
+    limiter.hit("lookup-day", userId, 300, 86_400)
     const { username } = lookupQuery.parse(request.query)
     const missing = notFound("Nobody findable has that username")
     const [user] = await db.select().from(users).where(eq(users.username, username))
@@ -93,7 +93,7 @@ export function peopleRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post("/reports", async (request) => {
     const { userId } = approved(request)
-    await limiter.hit("report", userId, 10, 3600)
+    limiter.hit("report", userId, 10, 3600)
     const body = reportBody.parse(request.body)
     const [target] = await db.select().from(users).where(eq(users.id, body.userId))
     if (!target) throw notFound("That account is gone")

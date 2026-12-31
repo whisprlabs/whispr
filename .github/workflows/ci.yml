@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The second run sends every event and rate limit through Redis.
+        # The second run sends every event through Redis.
         redis: ["", "redis://127.0.0.1:6379"]
     services:
       postgres:

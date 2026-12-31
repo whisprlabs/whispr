@@ -100,7 +100,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
   }
 
   async function confirmPassword(userId: string, password: string) {
-    await limiter.hit("confirm", userId, 10, 900)
+    limiter.hit("confirm", userId, 10, 900)
     const [user] = await db.select().from(users).where(eq(users.id, userId))
     if (!(await verifyPassword(password, user?.passwordHash))) {
       throw new HttpError(403, "forbidden", "That password is wrong")
@@ -122,7 +122,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
   }
 
   app.post("/auth/register", async (request, reply: FastifyReply): Promise<AuthResult> => {
-    await limiter.hit("register", clientAddress(config, request), 5, 3600)
+    limiter.hit("register", clientAddress(config, request), 5, 3600)
     const body = registerBody.parse(request.body)
     const passwordHash = await hashPassword(body.password)
     const userId = randomUUID()
@@ -147,9 +147,9 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
   })
 
   app.post("/auth/login", async (request, reply): Promise<AuthResult> => {
-    await limiter.hit("login-address", clientAddress(config, request), 20, 900)
+    limiter.hit("login-address", clientAddress(config, request), 20, 900)
     const body = loginBody.parse(request.body)
-    await limiter.hit("login-name", body.username, 30, 900)
+    limiter.hit("login-name", body.username, 30, 900)
     const [user] = await db.select().from(users).where(eq(users.username, body.username))
     if (!(await verifyPassword(body.password, user?.passwordHash)) || !user) throw badLogin()
     if (user.suspendedAt) {
@@ -175,7 +175,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
   })
 
   app.post("/auth/recover", async (request, reply): Promise<AuthResult> => {
-    await limiter.hit("recover", clientAddress(config, request), 10, 3600)
+    limiter.hit("recover", clientAddress(config, request), 10, 3600)
     const body = recoverBody.parse(request.body)
     const passwordHash = await hashPassword(body.newPassword)
     const { userId, revoked } = await db.transaction(async (tx) => {
@@ -224,7 +224,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
   app.patch("/me", async (request) => {
     const auth = approved(request)
     const body = profileBody.parse(request.body)
-    if (body.username !== undefined) await limiter.hit("rename", auth.userId, 3, 86_400)
+    if (body.username !== undefined) limiter.hit("rename", auth.userId, 3, 86_400)
     if (body.avatarId) {
       const [blob] = await db.select().from(blobs).where(eq(blobs.id, body.avatarId))
       if (!blob?.avatar || blob.ownerId !== auth.userId) throw notFound("Upload the image first")
@@ -366,7 +366,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
 
   app.put("/key-packages", async (request) => {
     const auth = signedIn(request)
-    await limiter.hit("key-packages", auth.deviceId, 20, 3600)
+    limiter.hit("key-packages", auth.deviceId, 20, 3600)
     const body = keyPackagesBody.parse(request.body)
     await db.transaction((tx) => storeKeyPackages(tx, auth.deviceId, body))
     return { ok: true }

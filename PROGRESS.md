@@ -44,6 +44,6 @@ Nothing in the app pretends these exist.
 - `ts-mls`, the MLS library, has not been audited either.
 - First contact is trust on first use. A server could lie about a key until people compare safety numbers.
 - One tab at a time per browser.
-- With several gateway processes, someone connected to two of them can briefly show as offline.
+- With several gateway processes, someone connected to two of them can briefly show as offline, and each process counts rate limits on its own.
 - The shared media list reads the whole conversation, which gets slow with very long histories.
 - Firefox and Safari have not been tested. The browser tests run in Chrome.

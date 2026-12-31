@@ -76,7 +76,7 @@ export function messageRoutes(app: FastifyInstance, ctx: Context) {
     const auth = approved(request)
     const { id } = idParams.parse(request.params)
     const body = sendBody.parse(request.body)
-    await limiter.hit("send", auth.userId, 240, 60)
+    limiter.hit("send", auth.userId, 240, 60)
     const { role, state: memberState, conversation } = await requireMember(id, auth.userId)
     if (conversation.announceOnly && role === "member") {
       throw forbidden("Only admins can post in this group")
@@ -168,7 +168,7 @@ export function messageRoutes(app: FastifyInstance, ctx: Context) {
     const auth = approved(request)
     const { id } = idParams.parse(request.params)
     const body = commitBody.parse(request.body)
-    await limiter.hit("commit", auth.userId, 120, 60)
+    limiter.hit("commit", auth.userId, 120, 60)
     await requireMember(id, auth.userId)
     if (body.added.length > 0 !== (body.welcome !== null)) {
       throw new HttpError(400, "bad_request", "Added devices need a Welcome")
@@ -308,7 +308,7 @@ export function messageRoutes(app: FastifyInstance, ctx: Context) {
     const auth = approved(request)
     const { id } = idParams.parse(request.params)
     const { deviceIds } = claimBody.parse(request.body)
-    await limiter.hit("claim", auth.userId, 120, 60)
+    limiter.hit("claim", auth.userId, 120, 60)
     await requireMember(id, auth.userId)
     const roster = (await expectedDevices(db, [id])).get(id)!
     const wanted = roster.filter((device) => !device.live && deviceIds.includes(device.id))
@@ -340,7 +340,7 @@ export function messageRoutes(app: FastifyInstance, ctx: Context) {
   app.post("/conversations/:id/rejoin", async (request) => {
     const auth = approved(request)
     const { id } = idParams.parse(request.params)
-    await limiter.hit("rejoin", auth.deviceId, 60, 3600)
+    limiter.hit("rejoin", auth.deviceId, 60, 3600)
     await requireMember(id, auth.userId)
     await db
       .update(conversationDevices)
