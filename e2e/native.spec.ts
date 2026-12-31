@@ -7,7 +7,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { chromium, expect, test, type Page } from "@playwright/test"
+import { _android, chromium, expect, test, type AndroidDevice, type Page } from "@playwright/test"
 import { PASSWORD, connect, said, signUp, watch, write } from "./helpers.ts"
 
 const file = process.env.WHISPR_APP
@@ -74,24 +74,31 @@ function phone(): Device {
 }
 const device = android ? phone() : windows()
 
-async function launch(problems: string[]): Promise<Page> {
-  device.start()
+let phoneLink: AndroidDevice | undefined
+
+async function phonePage(): Promise<Page> {
+  await phoneLink?.close()
+  phoneLink = (await _android.devices())[0]
+  const view = await phoneLink!.webView({ pkg: "org.whisprlabs.whispr" }, { timeout: 40_000 })
+  return view.page()
+}
+async function windowsPage(): Promise<Page> {
   let page: Page | undefined
   await expect(async () => {
-    if (android) {
-      const pid = spawnSync("adb", ["shell", "pidof", "org.whisprlabs.whispr"]).stdout
-      const socket = `localabstract:webview_devtools_remote_${pid.toString().trim()}`
-      spawnSync("adb", ["forward", `tcp:${PORT}`, socket])
-    }
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)
     page = browser
       .contexts()[0]!
       .pages()
       .find((p) => p.url().startsWith("https://tauri.localhost"))
     expect(page).toBeDefined()
-  }).toPass({ timeout: 40_000 })
-  watch(page!, problems)
+  }).toPass({ timeout: 20_000 })
   return page!
+}
+async function launch(problems: string[]): Promise<Page> {
+  device.start()
+  const page = await (android ? phonePage() : windowsPage())
+  watch(page, problems)
+  return page
 }
 
 // A recording can't be saved for an app that gets killed halfway.
@@ -101,6 +108,7 @@ test.describe(`the ${system} app`, () => {
   test.skip(!file || !existsSync(file), "WHISPR_APP isn't set")
   test.beforeAll(device.install)
   test.afterAll(async () => {
+    await phoneLink?.close()
     await device.kill()
     device.remove()
   })
