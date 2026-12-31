@@ -62,6 +62,11 @@ export function conversationRoutes(app: FastifyInstance, ctx: Context) {
     const people = await memberIds(db, conversationId)
     state.publish([...people, ...also], { t: "conversation", conversationId })
   }
+  async function end(conversationId: string) {
+    const people = await memberIds(db, conversationId)
+    await db.delete(conversations).where(eq(conversations.id, conversationId))
+    state.publish(people, { t: "conversation", conversationId })
+  }
   const detail = async (userId: string, id: string) => {
     const [found] = await loadDetails(db, userId, id)
     if (!found) throw notFound("Conversation not found")
@@ -234,7 +239,11 @@ export function conversationRoutes(app: FastifyInstance, ctx: Context) {
     const { id, userId } = memberParams.parse(request.params)
     if (userId === auth.userId) {
       const { kind } = await membership(id, userId)
-      if (kind !== "group") throw forbidden("You can only leave groups")
+      if (kind === "self") throw forbidden("Saved messages can't be left")
+      if (kind === "dm") {
+        await end(id)
+        return { ok: true }
+      }
     } else {
       const mine = await groupAdmin(id, auth.userId)
       const target = await membership(id, userId)
@@ -286,9 +295,7 @@ export function conversationRoutes(app: FastifyInstance, ctx: Context) {
     if ((await membership(id, userId)).state !== "request") {
       throw forbidden("Only a message request can be declined")
     }
-    const people = await memberIds(db, id)
-    await db.delete(conversations).where(eq(conversations.id, id))
-    state.publish(people, { t: "conversation", conversationId: id })
+    await end(id)
     return { ok: true }
   })
 }

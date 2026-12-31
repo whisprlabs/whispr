@@ -233,6 +233,23 @@ describe("people", () => {
     await until(() => a.client.conversations.get(id)?.left, "the request to close")
   })
 
+  it("ends a direct conversation for both people, who can start again", async () => {
+    const a = await browser().register("ender")
+    const b = await browser().register("ended")
+    const id = await befriend(a, b)
+    await expect(mallory.client.api.removeMember(id, mallory.id)).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(a.client.api.removeMember(id, b.id)).rejects.toMatchObject({ status: 403 })
+    await a.client.api.removeMember(id, a.id)
+    await until(() => a.client.conversations.get(id)?.left, "it to close here")
+    await until(() => b.client.conversations.get(id)?.left, "it to close there")
+    const again = await b.client.open({ kind: "dm", userId: a.id })
+    expect(again).not.toBe(id)
+    const message = await b.client.sendText(again, "hello again")
+    await until(() => a.client.message(message), "delivery in the new one")
+  })
+
   it("blocks in both directions without saying so", async () => {
     const a = await browser().register("blocker")
     const b = await browser().register("blocked")

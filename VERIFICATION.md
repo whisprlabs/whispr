@@ -14,16 +14,16 @@ Run on 31 December 2026, on Windows 11 with Node 26.12, pnpm 12.31 and Chrome. T
 | Starts with one command                        | The command above                                               | App and API answer                 | Ready 14 s after `dev` the first time, 5 s the second                     | PASS    |
 | Data survives a restart                        | Register, kill everything, start again, sign in                 | Signed in                          | Signed in                                                                 | PASS    |
 | Encryption matches the standard                | `pnpm test`, `packages/crypto`                                  | All official vectors pass          | 29 of 29, of which 18 are MLS working group vectors                       | PASS    |
-| Server, delivery, devices, groups, permissions | `pnpm test`, `apps/server` with real clients and Postgres       | All pass                           | 42 of 42                                                                  | PASS    |
+| Server, delivery, devices, groups, permissions | `pnpm test`, `apps/server` with real clients and Postgres       | All pass                           | 43 of 43                                                                  | PASS    |
 | No plaintext or addresses on the server        | Part of the server tests: search a dump, the files and the logs | Nothing found                      | Nothing found                                                             | PASS    |
 | Interface units                                | `pnpm test`, `apps/web`                                         | All pass                           | 8 of 8                                                                    | PASS    |
-| Main flows in a browser                        | `pnpm build && pnpm e2e`                                        | All pass, no console errors        | 22 of 22                                                                  | PASS    |
+| Main flows in a browser                        | `pnpm build && pnpm e2e`                                        | All pass, no console errors        | 24 of 24                                                                  | PASS    |
 | Accessibility (axe, WCAG A and AA)             | Part of the browser tests: public pages, app in three themes    | No violations                      | None                                                                      | PASS    |
 | Phone layout and 44 px targets                 | Part of the browser tests                                       | No sideways scrolling, targets fit | As expected                                                               | PASS    |
 | Load                                           | `node apps/server/test/load.ts http://localhost:4610 20 15`     | Every message arrives              | 1460 of 1460 at 97 per second. Median 56 ms, p95 69 ms, send to decrypted | PASS    |
 | Types, lint, format                            | `pnpm typecheck && pnpm lint && pnpm format:check`              | Clean                              | Clean                                                                     | PASS    |
 | Dependencies                                   | `pnpm audit --prod --audit-level high`                          | Nothing high or critical           | One moderate and one low, both in `glob` through `@fastify/static`        | PASS    |
-| Events and presence through Redis              | CI, `test` job with Redis                                       | Same tests pass                    | 42 of 42. The first run failed and exposed a shutdown bug, now fixed      | PASS    |
+| Events and presence through Redis              | CI, `test` job with Redis                                       | Same tests pass                    | 43 of 43. The first run failed and exposed a shutdown bug, now fixed      | PASS    |
 | Docker image and Compose file                  | CI, `docker` job                                                | Healthy, serves the page           | Healthy, page served                                                      | PASS    |
 | Several server processes at once               |                                                                 | Messages cross between them        | Not tried. The Redis tests use one process                                | NOT RUN |
 | Firefox, Safari, real phones                   |                                                                 |                                    |                                                                           | NOT RUN |
@@ -37,6 +37,7 @@ Run on 31 December 2026, on Windows 11 with Node 26.12, pnpm 12.31 and Chrome. T
 ## Limitations
 
 - The load test ran client and server on one laptop with 40 people. It shows nothing is slow at that size, not where the ceiling is.
+- A few controls have only been checked through the server, not clicked in a browser: editing group details, making someone an admin, admin-only writing, and turning notifications on.
 - Automated accessibility checks catch only part of what matters. Nobody has tried it with a screen reader yet.
 - The two `glob` advisories concern ignore patterns, which the server doesn't use.
 - What isn't built is listed in [PROGRESS.md](PROGRESS.md).
