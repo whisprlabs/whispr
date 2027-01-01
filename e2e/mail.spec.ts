@@ -137,7 +137,10 @@ test("normal email arrives as text, with nothing loaded or run", async ({ browse
   await expect(page).not.toHaveTitle("run")
 
   await page.getByRole("link", { name: "Settings" }).click()
-  await page.getByRole("link", { name: "Mail", exact: true }).last().click()
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Mail" })
+    .click()
   await page.getByRole("switch", { name: "Receive normal email" }).click()
   await expect(page.getByText("You'd get")).toBeVisible()
   expect(await arrive(username, "Subject: Late\r\n\r\nhi")).toBe(404)
