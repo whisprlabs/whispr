@@ -74,7 +74,7 @@ Browsers keep messages and keys separately for each address. If the old address 
 2. In `.env`, set `ORIGIN` to the new address and `OLD_ORIGIN` to the old one, then run the `up -d` command again.
 3. Build the apps again with the new address. Installing them over the old ones keeps everything. Apps that aren't updated keep using the old address.
 
-People who use a browser sign in at the new address and compare the code. Then they send their messages there from the old address, in Settings under Data and storage.
+People who use a browser sign in at the new address and compare the code. Then they send their messages there from the old address, in Settings under Data and storage. Passkeys only work at the address they were made on, so they add a new one there.
 
 ## Settings
 

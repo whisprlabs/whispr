@@ -112,6 +112,11 @@ for (const theme of ["dark", "light", "amoled"]) {
         .getByRole("link", { name: section })
         .click()
       await check(page, `settings ${section}`)
+      if (section === "Account") {
+        await page.getByRole("button", { name: "Set up" }).click()
+        await check(page, "setting up two-step sign-in")
+        await page.keyboard.press("Escape")
+      }
     }
     await page.getByRole("link", { name: /Chats/ }).click()
     await check(page, "empty list")

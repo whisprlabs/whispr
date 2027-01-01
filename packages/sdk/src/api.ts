@@ -15,12 +15,15 @@ import type {
   Me,
   MessagePage,
   NewDevice,
+  NewPasskey,
+  Passkey,
   ProfileBody,
   OfficialInbox,
   PublicUser,
   ReportBody,
   ReportView,
   SendResult,
+  UsedPasskey,
   WaitingMail,
   WelcomeEnvelope,
 } from "@whispr/protocol"
@@ -100,8 +103,12 @@ export class Api {
     password: string
     device: NewDevice
   }) => this.#json<AuthResult>("POST", "/auth/register", body)
-  login = (body: { username: string; password: string; device: NewDevice }) =>
+  login = (body: { username: string; password: string; code?: string; device: NewDevice }) =>
     this.#json<AuthResult>("POST", "/auth/login", body)
+  passkeyLoginOptions = () =>
+    this.#json<PublicKeyCredentialRequestOptionsJSON>("POST", "/auth/passkey/options")
+  passkeyLogin = (body: { passkey: UsedPasskey; device: NewDevice }) =>
+    this.#json<AuthResult>("POST", "/auth/passkey", body)
   recover = (body: { username: string; code: string; newPassword: string; device: NewDevice }) =>
     this.#json<AuthResult>("POST", "/auth/recover", body)
   logout = () => this.#json("POST", "/auth/logout")
@@ -112,6 +119,15 @@ export class Api {
     this.#json("POST", "/me/password", { password, newPassword })
   newRecoveryCodes = (password: string) =>
     this.#json<{ codes: string[] }>("POST", "/me/recovery-codes", { password })
+  turnOnTwoStep = (body: { password: string; secret: string; code: string }) =>
+    this.#json("PUT", "/me/two-step", body)
+  turnOffTwoStep = (password: string) => this.#json("POST", "/me/two-step/off", { password })
+  passkeys = () => this.#json<Passkey[]>("GET", "/me/passkeys")
+  passkeyOptions = (password: string) =>
+    this.#json<PublicKeyCredentialCreationOptionsJSON>("POST", "/me/passkeys/options", { password })
+  addPasskey = (body: { name: string; passkey: NewPasskey }) =>
+    this.#json("POST", "/me/passkeys", body)
+  removePasskey = (id: string) => this.#json("DELETE", `/me/passkeys/${id}`)
   deleteAccount = (password: string) => this.#json("POST", "/me/delete", { password })
 
   devices = () => this.#json<Device[]>("GET", "/devices")

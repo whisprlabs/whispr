@@ -8,16 +8,20 @@ Everything is under `/api/v1`. Bodies are JSON unless noted. Errors look like th
 { "error": { "code": "epoch_conflict", "message": "..." } }
 ```
 
-**Authentication** is the `__Host-whispr` cookie set by registering, signing in or recovering. Every request that isn't a `GET`, and the WebSocket upgrade, needs an `Origin` header equal to the server's `ORIGIN` or `OLD_ORIGIN`. The installed apps come from `https://tauri.localhost` instead, an address no website can have. They get their session in the `x-whispr-session` response header, and send it as `Authorization: Bearer`, or as the second WebSocket protocol after `whispr`.
+**Authentication** is the `__Host-whispr` cookie set by registering, signing in or recovering. An account with two-step sign-in answers `/auth/login` with `401` and `code_needed` until `code` holds six digits from the authenticator app. Every request that isn't a `GET`, and the WebSocket upgrade, needs an `Origin` header equal to the server's `ORIGIN` or `OLD_ORIGIN`. The installed apps come from `https://tauri.localhost` instead, an address no website can have. They get their session in the `x-whispr-session` response header, and send it as `Authorization: Bearer`, or as the second WebSocket protocol after `whispr`.
 
 **A new device** starts unapproved, unless it's the only one. Until then it can only see its own account and devices.
 
 | Method and path                                                    | What it does                                                                                                                       |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /auth/register`, `/auth/login`, `/auth/recover`              | Start a session for a new device with its keys                                                                                     |
+| `POST /auth/passkey/options`, then `POST /auth/passkey`            | The same with a passkey instead of a password and code. Browsers only                                                              |
 | `POST /auth/logout`                                                | End it and remove the device                                                                                                       |
 | `GET`, `PATCH /me`                                                 | Profile and privacy settings                                                                                                       |
 | `POST /me/password`, `/me/recovery-codes`, `/me/delete`            | Need the password again                                                                                                            |
+| `PUT /me/two-step`, `POST /me/two-step/off`                        | Two-step sign-in, with the password. Turning it on takes the secret and a working code                                             |
+| `GET /me/passkeys`, `DELETE /me/passkeys/:id`                      | Passkeys on this account                                                                                                           |
+| `POST /me/passkeys/options`, then `POST /me/passkeys`              | Add one. The first needs the password                                                                                              |
 | `GET /devices`, `POST /devices/:id/approve`, `DELETE /devices/:id` | Review devices                                                                                                                     |
 | `POST /devices/takeover`                                           | Remove all other devices, with the password                                                                                        |
 | `GET`, `PUT /key-packages`                                         | How many are left, and replacing them                                                                                              |

@@ -24,9 +24,16 @@ export const newDevice = z.object({
 export type NewDevice = z.infer<typeof newDevice>
 
 export const registerBody = z.object({ username, displayName, password, device: newDevice })
+/** Six digits from an authenticator app. Many of them show a space in the middle. */
+const code = z
+  .string()
+  .transform((text) => text.replaceAll(/\s/g, ""))
+  .pipe(z.string().regex(/^\d{6}$/, "Enter the six digits from your authenticator app"))
 export const loginBody = z.object({
   username,
   password: z.string().min(1).max(200),
+  /** Only for accounts with two-step sign-in. Without it they answer `code_needed`. */
+  code: code.optional(),
   device: newDevice,
 })
 export const recoverBody = z.object({
@@ -37,6 +44,33 @@ export const recoverBody = z.object({
 })
 export const passwordConfirmBody = z.object({ password: z.string().min(1).max(200) })
 export const changePasswordBody = passwordConfirmBody.extend({ newPassword: password })
+export const twoStepBody = passwordConfirmBody.extend({
+  /** Made on the device: 160 bits in base32. */
+  secret: z.string().regex(/^[A-Z2-7]{32}$/),
+  code,
+})
+
+const base64url = z.base64url().min(1).max(20_000)
+const passkey = { id: base64url, rawId: base64url, type: z.literal("public-key") }
+const newPasskey = z.object({
+  ...passkey,
+  response: z.object({ clientDataJSON: base64url, attestationObject: base64url }),
+})
+const usedPasskey = z.object({
+  ...passkey,
+  response: z.object({
+    clientDataJSON: base64url,
+    authenticatorData: base64url,
+    signature: base64url,
+  }),
+})
+export type NewPasskey = z.infer<typeof newPasskey>
+export type UsedPasskey = z.infer<typeof usedPasskey>
+export const addPasskeyBody = z.object({
+  name: z.string().trim().min(1).max(60),
+  passkey: newPasskey,
+})
+export const passkeyLoginBody = z.object({ passkey: usedPasskey, device: newDevice })
 
 export const profileBody = z
   .object({
@@ -152,12 +186,20 @@ export interface Device {
   createdAt: string
   lastSeenDay: string
 }
+export interface Passkey {
+  id: string
+  name: string
+  /** The web address it works on. */
+  site: string
+  createdAt: string
+}
 export interface Me extends PublicUser {
   privacy: PrivacySettings
   role: "user" | "admin"
   deviceId: string
   deviceApproved: boolean
   recoveryCodesLeft: number
+  twoStep: boolean
   mail: MailSettings
 }
 export interface AuthResult {

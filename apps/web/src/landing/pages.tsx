@@ -76,6 +76,10 @@ const Features = () => (
           "Safety numbers",
           "Compare them with someone to rule out a person in the middle. You're told when keys change.",
         ],
+        [
+          "Passkeys and two-step sign-in",
+          "Sign in with your fingerprint or face in a browser, or add a code from an authenticator app to your password.",
+        ],
         ["Search", "Runs on your device, because the server has nothing it could search."],
         ["Encrypted backups", "A file and a key, both kept by you."],
         [
@@ -92,7 +96,7 @@ const Features = () => (
       <li>Public channels, which would not be end-to-end encrypted and would say so</li>
       <li>iPhone, Mac and Linux apps</li>
       <li>Push notifications while the Android app is closed</li>
-      <li>Passkeys, scheduled messages, stickers and GIF search</li>
+      <li>Scheduled messages, stickers and GIF search</li>
       <li>Languages other than English</li>
     </ul>
     <p>
@@ -193,6 +197,10 @@ const Privacy = () => (
         [
           "Devices",
           'A name such as "Firefox on Linux", public keys, when it was added, and the last day it was active.',
+        ],
+        [
+          "Ways to sign in",
+          "If you use two-step sign-in, the secret it shares with your authenticator app. For each passkey its public key, a name, this site's address and when you added it. Kept until you turn them off or use a recovery code.",
         ],
         ["Connections", "Your contacts, people you've blocked, and who is in which conversation."],
         [

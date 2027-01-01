@@ -41,6 +41,7 @@ import { CodeList } from "./auth.tsx"
 import { Confirm } from "./info.tsx"
 import { MessageRow } from "./message.tsx"
 import { MOVE, MoveDialog, Print } from "./move.tsx"
+import { Passkeys, TwoStep } from "./sign-in-settings.tsx"
 
 const SECTIONS = [
   ["profile", "Profile", UserRound, Profile],
@@ -271,6 +272,18 @@ function Account({ me }: { me: Me }) {
           />
           <Button type="submit">Change password</Button>
         </form>
+      </Block>
+      <Block
+        title="Two-step sign-in"
+        description="Asks for a code from an authenticator app after your password, so a stolen password isn't enough."
+      >
+        <TwoStep me={me} />
+      </Block>
+      <Block
+        title="Passkeys"
+        description="Sign in with your fingerprint, face or device PIN. A passkey takes the place of both your password and the code."
+      >
+        <Passkeys />
       </Block>
       <Block
         title="Recovery codes"

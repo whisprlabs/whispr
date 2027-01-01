@@ -27,6 +27,7 @@ import {
   type CreateConversationBody,
   type Me,
   type NewDevice,
+  type UsedPasskey,
   type ServerEvent,
   type WelcomeEnvelope,
   type WireMessage,
@@ -208,8 +209,10 @@ export class WhisprClient {
 
   register = (form: { username: string; displayName: string; password: string }, device: string) =>
     this.#enter(device, (keys) => this.api.register({ ...form, device: keys }))
-  login = (form: { username: string; password: string }, device: string) =>
+  login = (form: { username: string; password: string; code?: string }, device: string) =>
     this.#enter(device, (keys) => this.api.login({ ...form, device: keys }))
+  passkeyLogin = (passkey: UsedPasskey, device: string) =>
+    this.#enter(device, (keys) => this.api.passkeyLogin({ passkey, device: keys }))
   recover = (form: { username: string; code: string; newPassword: string }, device: string) =>
     this.#enter(device, (keys) => this.api.recover({ ...form, device: keys }))
 
@@ -275,8 +278,18 @@ export class WhisprClient {
     }
   }
   async setMailAddress(on: boolean) {
-    const mail = await this.api.setMailAddress(on)
-    await this.#store.write({ set: { me: (this.me = { ...this.me!, mail }) } })
+    await this.#patchMe({ mail: await this.api.setMailAddress(on) })
+  }
+  async turnOnTwoStep(form: { password: string; secret: string; code: string }) {
+    await this.api.turnOnTwoStep(form)
+    await this.#patchMe({ twoStep: true })
+  }
+  async turnOffTwoStep(password: string) {
+    await this.api.turnOffTwoStep(password)
+    await this.#patchMe({ twoStep: false })
+  }
+  async #patchMe(change: Partial<Me>) {
+    await this.#store.write({ set: { me: (this.me = { ...this.me!, ...change }) } })
     this.#emit("account", undefined)
   }
   async deleteAccount(password: string) {

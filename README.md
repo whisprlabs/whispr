@@ -48,7 +48,7 @@ It still learns who talks to whom, when, and roughly how much. We list [every fi
 - Any accent colour, seven fonts, five emoji styles, bubble and corner styles, in dark, black or light
 - Keyboard control, phone layout, and a switch that turns all motion off
 
-**Not yet:** sending to normal email addresses, voice and video calls, public channels, push notifications, apps for iPhone, Mac and Linux, passkeys, more languages. [PROGRESS.md](PROGRESS.md) keeps the honest list.
+**Not yet:** sending to normal email addresses, voice and video calls, public channels, push notifications, apps for iPhone, Mac and Linux, more languages. [PROGRESS.md](PROGRESS.md) keeps the honest list.
 
 <br clear="right" />
 

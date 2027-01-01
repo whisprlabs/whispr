@@ -6,7 +6,7 @@ Last updated 1 January 2027. **Whispr is experimental. No independent security r
 
 | Area          | What                                                                                                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accounts      | Username and password, eight recovery codes, password change, deletion                                                                                      |
+| Accounts      | Username and password, passkeys in browsers, two-step codes, eight recovery codes, password change, deletion                                                |
 | Devices       | Up to 10, approved by comparing a code, revocable, takeover when the others are lost                                                                        |
 | Messages      | Direct and group (100 people), replies, reactions, mentions, edits, deletion, forwarding, pins, formatting, drafts, receipts, typing, disappearing messages |
 | Files         | Encrypted images, video, audio and files to 25 MB, voice messages, shared media list                                                                        |
@@ -23,24 +23,24 @@ Last updated 1 January 2027. **Whispr is experimental. No independent security r
 
 Nothing in the app pretends these exist.
 
-| Feature                                                                  | What's in the way                                                                |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Voice and video calls, screen sharing                                    | WebRTC and key export from MLS, plus a TURN server to run                        |
-| Public channels and discovery                                            | Needs separate, unencrypted storage and moderation                               |
-| Apps for iPhone, Mac and Linux                                           | The code should mostly carry over. Needs those systems to build and test on      |
-| Sending to normal email addresses                                        | Needs a sending service, a good reputation, and a way to stop spammers           |
-| Formatted email, mail folders, forwarding, several drafts, a spam folder | Not started                                                                      |
-| Passkeys                                                                 | Not started                                                                      |
-| Notifications while the app is closed                                    | Web Push goes through Google, Apple or Mozilla, so it needs careful design       |
-| QR device linking, group invite links, join approval                     | Not started. Devices link with a comparison code, and admins add people directly |
-| Recovery by email                                                        | Left out for now. It would tie accounts to an address                            |
-| S3 storage                                                               | Interface is there, only the disk version is written                             |
-| Resumable uploads                                                        | A failed upload starts over                                                      |
-| Encrypted backups on the server                                          | Backups are files you keep yourself                                              |
-| Stickers, GIFs, scheduled messages, custom folders, banners              | Not started                                                                      |
-| Several accounts at once, more languages                                 | Not started                                                                      |
-| Appeals, feature flags, incident tools                                   | Not started                                                                      |
-| Link previews                                                            | Left out on purpose. See [PRIVACY_ARCHITECTURE.md](PRIVACY_ARCHITECTURE.md)      |
+| Feature                                                                  | What's in the way                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Voice and video calls, screen sharing                                    | WebRTC and key export from MLS, plus a TURN server to run                             |
+| Public channels and discovery                                            | Needs separate, unencrypted storage and moderation                                    |
+| Apps for iPhone, Mac and Linux                                           | The code should mostly carry over. Needs those systems to build and test on           |
+| Sending to normal email addresses                                        | Needs a sending service, a good reputation, and a way to stop spammers                |
+| Formatted email, mail folders, forwarding, several drafts, a spam folder | Not started                                                                           |
+| Passkeys in the apps                                                     | They belong to a web address, which the apps don't have. Password and code work there |
+| Notifications while the app is closed                                    | Web Push goes through Google, Apple or Mozilla, so it needs careful design            |
+| QR device linking, group invite links, join approval                     | Not started. Devices link with a comparison code, and admins add people directly      |
+| Recovery by email                                                        | Left out for now. It would tie accounts to an address                                 |
+| S3 storage                                                               | Interface is there, only the disk version is written                                  |
+| Resumable uploads                                                        | A failed upload starts over                                                           |
+| Encrypted backups on the server                                          | Backups are files you keep yourself                                                   |
+| Stickers, GIFs, scheduled messages, custom folders, banners              | Not started                                                                           |
+| Several accounts at once, more languages                                 | Not started                                                                           |
+| Appeals, feature flags, incident tools                                   | Not started                                                                           |
+| Link previews                                                            | Left out on purpose. See [PRIVACY_ARCHITECTURE.md](PRIVACY_ARCHITECTURE.md)           |
 
 ## Known limits
 

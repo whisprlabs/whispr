@@ -1,32 +1,40 @@
 import { randomUUID } from "node:crypto"
 import { schema, type Transaction } from "@whispr/database"
 import {
+  addPasskeyBody,
   changePasswordBody,
   defaultPrivacy,
   idParams,
   keyPackagesBody,
   limits,
   loginBody,
+  passkeyLoginBody,
   passwordConfirmBody,
   profileBody,
   recoverBody,
   registerBody,
+  twoStepBody,
   type AuthResult,
   type Device,
   type Me,
   type NewDevice,
+  type Passkey,
 } from "@whispr/protocol"
-import { and, count, eq, isNotNull, isNull, ne, sql } from "drizzle-orm"
+import { and, count, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
 import type { FastifyInstance, FastifyReply } from "fastify"
 import { approved, clearSession, signedIn, startSession } from "../auth.ts"
 import { clientAddress, type Context } from "../context.ts"
 import { HttpError, isUniqueViolation, notFound } from "../errors.ts"
+import { ownerOf, savePasskey, setupOptions, signInOptions } from "../passkeys.ts"
 import { announce, conversationAudience, privacyOf, publicUser } from "../people.ts"
 import { hashPassword, hashRecoveryCode, newRecoveryCode, verifyPassword } from "../secrets.ts"
+import { stepOf } from "../two-step.ts"
 import { leaveConversation } from "./conversations.ts"
 import { mailSettings } from "./mail.ts"
 
-const { blobs, contacts, devices, keyPackages, members, recoveryCodes, sessions, users } = schema
+const { blobs, contacts, devices, keyPackages, members, passkeys, recoveryCodes, sessions, users } =
+  schema
+type User = typeof users.$inferSelect
 const badLogin = () => new HttpError(401, "unauthorized", "Wrong username or password")
 const usernameTaken = () => new HttpError(409, "username_taken", "That username is taken")
 
@@ -47,6 +55,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
       deviceId,
       deviceApproved: device!.approvedAt !== null,
       recoveryCodesLeft: codes!.left,
+      twoStep: user!.totpSecret !== null,
       mail: await mailSettings(ctx, userId),
     }
   }
@@ -104,6 +113,49 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     }
   }
 
+  /** Each code works once, so one that was read over a shoulder is already worthless. */
+  async function spendCode(userId: string, secret: string, code: string) {
+    limiter.hit("code", userId, 10, 900)
+    const step = stepOf(secret, code)
+    if (step === undefined) {
+      throw new HttpError(401, "unauthorized", "That code doesn't match. Try the newest one.")
+    }
+    const spent = await db
+      .update(users)
+      .set({ totpStep: step })
+      .where(and(eq(users.id, userId), or(isNull(users.totpStep), lt(users.totpStep, step))))
+      .returning({ id: users.id })
+    if (spent.length === 0) {
+      throw new HttpError(401, "unauthorized", "That code was already used. Wait for the next one.")
+    }
+  }
+
+  /** For someone who has just proved who they are. */
+  async function signIn(user: User, device: NewDevice, reply: FastifyReply): Promise<AuthResult> {
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ n: count() })
+        .from(devices)
+        .where(
+          and(
+            eq(devices.userId, user.id),
+            isNotNull(devices.approvedAt),
+            isNull(devices.revokedAt),
+          ),
+        )
+      // With no other device left there is nobody to approve this one.
+      await addDevice(tx, user.id, device, existing!.n === 0)
+      await startSession(tx, reply, device.id)
+    })
+    await rosterChanged(user.id)
+    return { me: await loadMe(user.id, device.id) }
+  }
+  const refuseSuspended = (user: User) => {
+    if (user.suspendedAt) {
+      throw new HttpError(403, "account_suspended", "This account is suspended")
+    }
+  }
+
   /** Every device except `keep` loses its session now and its group keys at the next commit. */
   async function revokeOthers(tx: Transaction, userId: string, keep: string) {
     const revoked = await tx
@@ -149,26 +201,28 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     limiter.hit("login-name", body.username, 30, 900)
     const [user] = await db.select().from(users).where(eq(users.username, body.username))
     if (!(await verifyPassword(body.password, user?.passwordHash)) || !user) throw badLogin()
-    if (user.suspendedAt) {
-      throw new HttpError(403, "account_suspended", "This account is suspended")
+    refuseSuspended(user)
+    if (user.totpSecret) {
+      if (!body.code) {
+        // Only an app from before two-step sign-in ever shows this text.
+        throw new HttpError(401, "code_needed", "This account needs a code. Update Whispr first.")
+      }
+      await spendCode(user.id, user.totpSecret, body.code)
     }
-    await db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({ n: count() })
-        .from(devices)
-        .where(
-          and(
-            eq(devices.userId, user.id),
-            isNotNull(devices.approvedAt),
-            isNull(devices.revokedAt),
-          ),
-        )
-      // With no other device left there is nobody to approve this one.
-      await addDevice(tx, user.id, body.device, existing!.n === 0)
-      await startSession(tx, reply, body.device.id)
-    })
-    await rosterChanged(user.id)
-    return { me: await loadMe(user.id, body.device.id) }
+    return signIn(user, body.device, reply)
+  })
+
+  app.post("/auth/passkey/options", async (request) => {
+    limiter.hit("passkey-options", clientAddress(config, request), 30, 900)
+    return signInOptions(ctx, request)
+  })
+
+  app.post("/auth/passkey", async (request, reply): Promise<AuthResult> => {
+    limiter.hit("login-address", clientAddress(config, request), 20, 900)
+    const body = passkeyLoginBody.parse(request.body)
+    const user = await ownerOf(ctx, request, body.passkey)
+    refuseSuspended(user)
+    return signIn(user, body.device, reply)
   })
 
   app.post("/auth/recover", async (request, reply): Promise<AuthResult> => {
@@ -191,7 +245,12 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
       if (!user || used.length === 0) {
         throw new HttpError(401, "unauthorized", "That username and code don't match")
       }
-      await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id))
+      // For a lost phone as much as a forgotten password, and nobody else keeps a way in.
+      await tx
+        .update(users)
+        .set({ passwordHash, totpSecret: null, totpStep: null })
+        .where(eq(users.id, user.id))
+      await tx.delete(passkeys).where(eq(passkeys.userId, user.id))
       const revokedIds = await revokeOthers(tx, user.id, body.device.id)
       await addDevice(tx, user.id, body.device, true)
       await startSession(tx, reply, body.device.id)
@@ -273,6 +332,71 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     const auth = approved(request)
     await confirmPassword(auth.userId, passwordConfirmBody.parse(request.body).password)
     return { codes: await db.transaction((tx) => issueRecoveryCodes(tx, auth.userId)) }
+  })
+
+  app.put("/me/two-step", async (request) => {
+    const auth = approved(request)
+    const body = twoStepBody.parse(request.body)
+    await confirmPassword(auth.userId, body.password)
+    const step = stepOf(body.secret, body.code)
+    if (step === undefined) {
+      throw new HttpError(400, "bad_request", "That code doesn't match. Try the newest one.")
+    }
+    await db
+      .update(users)
+      .set({ totpSecret: body.secret, totpStep: step })
+      .where(eq(users.id, auth.userId))
+    return { ok: true }
+  })
+
+  app.post("/me/two-step/off", async (request) => {
+    const auth = approved(request)
+    await confirmPassword(auth.userId, passwordConfirmBody.parse(request.body).password)
+    await db
+      .update(users)
+      .set({ totpSecret: null, totpStep: null })
+      .where(eq(users.id, auth.userId))
+    return { ok: true }
+  })
+
+  app.get("/me/passkeys", async (request): Promise<Passkey[]> => {
+    const auth = approved(request)
+    const rows = await db
+      .select()
+      .from(passkeys)
+      .where(eq(passkeys.userId, auth.userId))
+      .orderBy(passkeys.createdAt)
+    return rows.map(({ id, name, site, createdAt }) => ({
+      id,
+      name,
+      site,
+      createdAt: createdAt.toISOString(),
+    }))
+  })
+
+  app.post("/me/passkeys/options", async (request) => {
+    const auth = approved(request)
+    await confirmPassword(auth.userId, passwordConfirmBody.parse(request.body).password)
+    return setupOptions(ctx, request, auth)
+  })
+
+  app.post("/me/passkeys", async (request) => {
+    const auth = approved(request)
+    const body = addPasskeyBody.parse(request.body)
+    // The challenge inside only exists because the password was right a moment ago.
+    await savePasskey(ctx, request, auth.userId, body.name, body.passkey)
+    return { ok: true }
+  })
+
+  app.delete("/me/passkeys/:id", async (request) => {
+    const auth = approved(request)
+    const { id } = idParams.parse(request.params)
+    const removed = await db
+      .delete(passkeys)
+      .where(and(eq(passkeys.id, id), eq(passkeys.userId, auth.userId)))
+      .returning({ id: passkeys.id })
+    if (removed.length === 0) throw notFound("That passkey is gone")
+    return { ok: true }
   })
 
   app.post("/me/delete", async (request, reply) => {

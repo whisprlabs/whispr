@@ -1,36 +1,18 @@
+import { ApiError } from "@whispr/sdk"
 import { Check, Copy, Download } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { attempt, client, enterApp, messageOf, toast, useApp } from "../lib/client.ts"
 import { useFingerprint } from "../lib/fingerprint.ts"
 import { download } from "../lib/media.ts"
-import { isAndroid, isApp, site } from "../lib/platform.ts"
+import { canUsePasskeys, getPasskey } from "../lib/passkeys.ts"
+import { deviceName, isApp, site } from "../lib/platform.ts"
 import { Button, Field } from "../ui/kit.tsx"
 import { Mark, Wordmark } from "../ui/logo.tsx"
 import { Voice } from "../ui/motion.tsx"
 import { PasswordDialog } from "../ui/password-dialog.tsx"
+import { CodeField } from "./sign-in-settings.tsx"
 
 type Mode = "login" | "register" | "recover"
-
-/** "Chrome on Windows": enough to recognise a device in a list, and nothing more exact. */
-function deviceName(): string {
-  const agent = navigator.userAgent
-  if (isApp) return isAndroid ? "Android app" : "Windows app"
-  const find = (pairs: [RegExp, string][]) => pairs.find(([test]) => test.test(agent))?.[1]
-  const browser = find([
-    [/Edg\//, "Edge"],
-    [/Firefox\//, "Firefox"],
-    [/Chrome\//, "Chrome"],
-    [/Safari\//, "Safari"],
-  ])
-  const system = find([
-    [/Android/, "Android"],
-    [/iPhone|iPad/, "iOS"],
-    [/Windows/, "Windows"],
-    [/Mac/, "Mac"],
-    [/Linux/, "Linux"],
-  ])
-  return `${browser ?? "Browser"} on ${system ?? "unknown system"}`
-}
 
 export function AuthScreen() {
   const [mode, setMode] = useState<Mode>(
@@ -38,9 +20,11 @@ export function AuthScreen() {
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [needsCode, setNeedsCode] = useState(false)
 
   const go = (next: Mode) => {
     setMode(next)
+    setNeedsCode(false)
     setError(undefined)
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -57,7 +41,10 @@ export function AuthScreen() {
         )
         useApp.setState({ recoveryCodes: recoveryCodes ?? null })
       } else if (mode === "login") {
-        await client.login({ username, password: form.password! }, deviceName())
+        await client.login(
+          { username, password: form.password!, ...(form.code && { code: form.code }) },
+          deviceName(),
+        )
       } else {
         await client.recover(
           { username, code: form.code!, newPassword: form.password! },
@@ -65,6 +52,19 @@ export function AuthScreen() {
         )
         toast("Password changed. Your other devices were signed out.")
       }
+      enterApp()
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "code_needed") setNeedsCode(true)
+      else setError(messageOf(cause))
+      setBusy(false)
+    }
+  }
+  async function openWithPasskey() {
+    setBusy(true)
+    setError(undefined)
+    try {
+      const passkey = await getPasskey(await client.api.passkeyLoginOptions())
+      await client.passkeyLogin(passkey, deviceName())
       enterApp()
     } catch (cause) {
       setError(messageOf(cause))
@@ -88,7 +88,8 @@ export function AuthScreen() {
         <p className="mb-6 text-sm text-muted">
           {mode === "register" && "No email and no phone number. Just pick a name."}
           {mode === "login" && "This device gets its own keys, separate from your others."}
-          {mode === "recover" && "This signs out every other device and uses up the code."}
+          {mode === "recover" &&
+            "This signs out every other device, removes your passkeys and two-step sign-in, and uses up the code."}
         </p>
         <form key={mode} onSubmit={submit} className="animate-enter space-y-4">
           <Field
@@ -134,6 +135,7 @@ export function AuthScreen() {
               mode === "login" ? undefined : "At least 10 characters. A few random words work well."
             }
           />
+          {needsCode && <CodeField autoFocus />}
           {error && (
             <p role="alert" key={error} className="animate-shake text-sm text-danger">
               {error}
@@ -142,6 +144,11 @@ export function AuthScreen() {
           <Button type="submit" variant="primary" busy={busy} className="w-full">
             {copy.action}
           </Button>
+          {mode === "login" && !needsCode && canUsePasskeys && (
+            <Button disabled={busy} onClick={() => void openWithPasskey()} className="w-full">
+              Use a passkey
+            </Button>
+          )}
         </form>
         <div className="mt-6 flex flex-wrap gap-x-6 text-sm text-muted">
           {mode !== "register" && (
@@ -149,7 +156,9 @@ export function AuthScreen() {
           )}
           {mode !== "login" && <TextButton onClick={() => go("login")}>Sign in instead</TextButton>}
           {mode === "login" && (
-            <TextButton onClick={() => go("recover")}>Forgot your password?</TextButton>
+            <TextButton onClick={() => go("recover")}>
+              {needsCode ? "Lost your authenticator?" : "Forgot your password?"}
+            </TextButton>
           )}
         </div>
       </main>

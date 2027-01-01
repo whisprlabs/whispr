@@ -17,11 +17,10 @@ The order the work was done in, and what's next. [PROGRESS.md](PROGRESS.md) says
 
 1. **An independent review** of `packages/crypto` and the SDK's handling of group state. Everything else matters less.
 2. **Key transparency**, so a server that swaps keys gets caught without people comparing numbers.
-3. **Passkeys** through WebAuthn, next to passwords.
-4. **S3 file storage.** One new class with the interface in `apps/server/src/blob-store.ts`. This is what allows more than one server.
-5. **Desktop app.** Electron around the existing web build. A signed build would also remove the need to trust the server's JavaScript on every load.
-6. **Calls.** WebRTC with keys exported from the MLS group, and a TURN server so people don't learn each other's addresses.
-7. **Public channels.** These can't be end-to-end encrypted in a meaningful way, so they need their own storage, moderation and very clear labels.
+3. **S3 file storage.** One new class with the interface in `apps/server/src/blob-store.ts`. This is what allows more than one server.
+4. **Desktop app.** Electron around the existing web build. A signed build would also remove the need to trust the server's JavaScript on every load.
+5. **Calls.** WebRTC with keys exported from the MLS group, and a TURN server so people don't learn each other's addresses.
+6. **Public channels.** These can't be end-to-end encrypted in a meaningful way, so they need their own storage, moderation and very clear labels.
 
 ## Picking this up
 

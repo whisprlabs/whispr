@@ -10,3 +10,24 @@ export const appFor = isAndroid ? "android" : /Windows/.test(navigator.userAgent
 /** Where a page of the website is. The apps only contain Whispr itself, so there it opens outside. */
 export const site = (path: string) =>
   isApp ? { href: SERVER + path, target: "_blank", rel: "noreferrer" } : { href: path }
+
+/** "Chrome on Windows": enough to recognise a device in a list, and nothing more exact. */
+export function deviceName(): string {
+  const agent = navigator.userAgent
+  if (isApp) return isAndroid ? "Android app" : "Windows app"
+  const find = (pairs: [RegExp, string][]) => pairs.find(([test]) => test.test(agent))?.[1]
+  const browser = find([
+    [/Edg\//, "Edge"],
+    [/Firefox\//, "Firefox"],
+    [/Chrome\//, "Chrome"],
+    [/Safari\//, "Safari"],
+  ])
+  const system = find([
+    [/Android/, "Android"],
+    [/iPhone|iPad/, "iOS"],
+    [/Windows/, "Windows"],
+    [/Mac/, "Mac"],
+    [/Linux/, "Linux"],
+  ])
+  return `${browser ?? "Browser"} on ${system ?? "unknown system"}`
+}

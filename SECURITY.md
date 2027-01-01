@@ -26,5 +26,6 @@ Already known and documented in [THREAT_MODEL.md](THREAT_MODEL.md): the server s
 
 - One fixed MLS ciphersuite, checked against the official test vectors
 - Argon2id passwords, hashed session tokens, `HttpOnly` cookies, an origin check on every write
+- Optional two-step sign-in with an authenticator app, and passkeys that check the person holding them
 - A strict content security policy with no third-party requests
 - Locked dependencies, an allowlist for install scripts, and `pnpm audit` in CI

@@ -13,6 +13,7 @@ export const limits = {
   storageQuotaBytes: 1024 * 1024 * 1024,
   groupMembers: 100,
   devicesPerUser: 10,
+  passkeysPerUser: 10,
   requestMessages: 3,
   bodyChars: 8000,
   retentionDays: 30,
@@ -72,6 +73,7 @@ export type ConversationKind = "dm" | "group" | "self"
 export type ErrorCode =
   | "bad_request"
   | "unauthorized"
+  | "code_needed"
   | "forbidden"
   | "not_found"
   | "conflict"

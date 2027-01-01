@@ -26,6 +26,10 @@ export const users = pgTable("users", {
   statusText: text("status_text").notNull().default(""),
   avatarId: uuid("avatar_id"),
   passwordHash: text("password_hash").notNull(),
+  /** Shared with the person's authenticator app, in base32. Set while two-step sign-in is on. */
+  totpSecret: text("totp_secret"),
+  /** When the last accepted code was from, in steps of 30 seconds, so none works twice. */
+  totpStep: integer("totp_step"),
   privacy: jsonb("privacy").notNull(),
   role: text("role", { enum: ["user", "admin"] })
     .notNull()
@@ -74,6 +78,31 @@ export const recoveryCodes = pgTable("recovery_codes", {
   userId: uuid("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+})
+
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    credentialId: text("credential_id").notNull().unique(),
+    publicKey: text("public_key").notNull(),
+    counter: bigint("counter", { mode: "number" }).notNull(),
+    name: text("name").notNull(),
+    /** The web address it was made on. Browsers won't use it anywhere else. */
+    site: text("site").notNull(),
+    createdAt: now("created_at"),
+  },
+  (t) => [index("passkeys_user").on(t.userId)],
+)
+
+export const passkeyChallenges = pgTable("passkey_challenges", {
+  challenge: text("challenge").primaryKey(),
+  /** Empty while signing in, when nobody knows yet who it is. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 })
 
 export const keyPackages = pgTable(

@@ -11,7 +11,17 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, expect, test, type Page } from "@playwright/test"
-import { PASSWORD, connect, said, signUp, watch, write, shownCode } from "./helpers.ts"
+import {
+  PASSWORD,
+  authenticatorCode,
+  connect,
+  said,
+  shownCode,
+  signUp,
+  turnOnTwoStep,
+  watch,
+  write,
+} from "./helpers.ts"
 
 const file = process.env.WHISPR_APP
 const update = process.env.WHISPR_UPDATE
@@ -146,10 +156,17 @@ test.describe(`the ${system} app`, () => {
     await ben.page.getByRole("button", { name: "Send", exact: true }).click()
     await expect(ben.page.getByRole("log").getByText("notes.txt")).toBeVisible()
 
+    // Versions from before two-step sign-in have nowhere to enter a code.
+    const secret = update ? null : await turnOnTwoStep(ben.page)
+
     let app = await launch(problems)
     await app.getByLabel("Username").fill(ben.username)
     await app.getByLabel("Password").fill(PASSWORD)
     await app.getByRole("button", { name: "Sign in" }).click()
+    if (secret) {
+      await app.getByLabel("Code from your").fill(authenticatorCode(secret, 1))
+      await app.getByRole("button", { name: "Sign in" }).click()
+    }
     const code = await shownCode(app)
 
     await ben.page.getByRole("link", { name: "Settings" }).click()

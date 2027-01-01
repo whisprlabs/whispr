@@ -5,6 +5,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test"
+import { codeAt } from "../apps/server/src/two-step.ts"
 
 export const PASSWORD = "correct horse battery"
 let count = 0
@@ -73,4 +74,28 @@ export async function connect(from: Person, to: Person, hello = "hi there") {
     .click()
   await to.page.getByRole("button", { name: "Accept" }).click()
   await expect(said(to.page, hello)).toBeVisible()
+}
+
+/** What an authenticator app shows, now or some steps of 30 seconds later. */
+export const authenticatorCode = (secret: string, later = 0) =>
+  codeAt(secret, Math.floor(Date.now() / 30_000) + later)
+
+export async function openAccount(page: Page) {
+  await page.getByRole("link", { name: "Settings" }).click()
+  await page.getByRole("navigation", { name: "Settings" }).getByText("Account").click()
+}
+
+/** Returns the secret an authenticator app would keep. Uses up the current code. */
+export async function turnOnTwoStep(page: Page) {
+  await openAccount(page)
+  await page.getByRole("button", { name: "Set up" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("img", { name: /QR code/ })).toBeVisible()
+  const key = await dialog.getByLabel("Key", { exact: true }).textContent()
+  const secret = key!.replaceAll(" ", "")
+  await dialog.getByLabel("Your password").fill(PASSWORD)
+  await dialog.getByLabel("Code from your").fill(authenticatorCode(secret))
+  await dialog.getByRole("button", { name: "Turn on" }).click()
+  await expect(page.getByText("It's on.")).toBeVisible()
+  return secret
 }

@@ -1,7 +1,6 @@
 import type { PublicUser } from "@whispr/protocol"
 import { useQuery } from "@tanstack/react-query"
 import { Copy, MoreHorizontal, QrCode, UserPlus } from "lucide-react"
-import qrcode from "qrcode-generator"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
@@ -9,6 +8,7 @@ import { SERVER } from "../lib/platform.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Badges, Name } from "../ui/badges.tsx"
 import { Button, Dialog, Empty, ErrorNote, IconButton, Menu, Spinner } from "../ui/kit.tsx"
+import { Qr } from "../ui/qr.tsx"
 import { Confirm } from "./info.tsx"
 import { useContacts } from "./dialogs.tsx"
 
@@ -119,14 +119,6 @@ export function Contacts({ onAdd }: { onAdd: () => void }) {
 
 function ShareName({ username, onClose }: { username: string; onClose: () => void }) {
   const link = `${SERVER}/app/#add=${username}`
-  const code = qrcode(0, "M")
-  code.addData(link)
-  code.make()
-  const size = code.getModuleCount()
-  let path = ""
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) if (code.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`
-  }
   return (
     <Dialog
       open
@@ -134,15 +126,7 @@ function ShareName({ username, onClose }: { username: string; onClose: () => voi
       title={`@${username}`}
       description="Scanning this opens a new message to you. It holds your username and nothing else."
     >
-      <svg
-        viewBox={`-3 -3 ${size + 6} ${size + 6}`}
-        role="img"
-        aria-label={`QR code for @${username}`}
-        className="mx-auto w-60 rounded-lg bg-white"
-        shapeRendering="crispEdges"
-      >
-        <path d={path} fill="#09090b" />
-      </svg>
+      <Qr text={link} label={`QR code for @${username}`} />
       <Button
         className="mt-4 w-full"
         onClick={() =>
