@@ -6,6 +6,7 @@ import {
   Database,
   Info,
   Keyboard,
+  Mail,
   MonitorSmartphone,
   Palette,
   Shield,
@@ -44,6 +45,7 @@ import { MOVE, MoveDialog, Print } from "./move.tsx"
 const SECTIONS = [
   ["profile", "Profile", UserRound, Profile],
   ["account", "Account", KeyRound, Account],
+  ["mail", "Mail", Mail, MailAddress],
   ["privacy", "Privacy", Shield, Privacy],
   ["devices", "Devices", MonitorSmartphone, Devices],
   ["notifications", "Notifications", Bell, Notifications],
@@ -57,7 +59,9 @@ export function SettingsScreen({ me }: { me: Me }) {
   const { section } = useParams()
   const navigate = useNavigate()
   const wide = matchMedia("(min-width: 48rem)").matches
-  const active = SECTIONS.find(([id]) => id === section) ?? (wide ? SECTIONS[0] : undefined)
+  // Nothing to set on a server that doesn't receive email.
+  const sections = SECTIONS.filter(([id]) => id !== "mail" || me.mail)
+  const active = sections.find(([id]) => id === section) ?? (wide ? sections[0] : undefined)
   const Panel = active?.[3]
   return (
     <div className="flex h-full">
@@ -68,7 +72,7 @@ export function SettingsScreen({ me }: { me: Me }) {
         <h1 className="px-3 py-2 text-lg font-semibold">Settings</h1>
         <Glide highlight="rounded-lg bg-surface">
           <ul>
-            {SECTIONS.map(([id, label, Icon]) => (
+            {sections.map(([id, label, Icon]) => (
               <li key={id}>
                 <Link
                   to={`/settings/${id}`}
@@ -321,6 +325,63 @@ function Account({ me }: { me: Me }) {
           onClose={() => setDialog(null)}
         />
       )}
+    </>
+  )
+}
+
+function MailAddress({ me }: { me: Me }) {
+  const [busy, setBusy] = useState(false)
+  if (!me.mail) return null
+  const { domain, addresses } = me.mail
+  const set = async (on: boolean) => {
+    setBusy(true)
+    await attempt(() => client.setMailAddress(on))
+    setBusy(false)
+  }
+  const on = addresses.length > 0
+  return (
+    <>
+      <p className="text-sm text-muted">
+        Mail between Whispr usernames always works and is end-to-end encrypted. You can also get an
+        address that normal email services can write to.
+      </p>
+      <div className="mt-3">
+        <Toggle
+          label="Receive normal email"
+          hint={on ? "Your address is on." : `You'd get ${me.username}@${domain}.`}
+          checked={on}
+          disabled={busy}
+          onChange={(value) => void set(value)}
+        />
+      </div>
+      {on && (
+        <ul aria-label="Your addresses" className="space-y-1 pb-3">
+          {addresses.map((name) => (
+            <li key={name} className="text-sm [overflow-wrap:anywhere] select-all">
+              {name}@{domain}
+            </li>
+          ))}
+        </ul>
+      )}
+      {on && !addresses.includes(me.username) && (
+        <Button busy={busy} onClick={() => void set(true)}>
+          Add {me.username}@{domain}
+        </Button>
+      )}
+      <Block title="What to know first">
+        <ul className="list-disc space-y-2 pl-5 text-sm text-muted">
+          <li>
+            Normal email isn't end-to-end encrypted. The services that carry it can read it, and so
+            can this server until it has locked it to your devices. After that only you can open it.
+          </li>
+          <li>You can read normal email here, but not answer it or send any.</li>
+          <li>Anyone who writes to your address can find out that it exists.</li>
+          <li>
+            An address is yours for good. Nobody else can have it, even if you change your username
+            or delete your account.
+          </li>
+        </ul>
+      </Block>
     </>
   )
 }

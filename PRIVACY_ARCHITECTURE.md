@@ -4,25 +4,30 @@ What the server stores, why, and when it goes. The schema is in [`packages/datab
 
 ## Stored on the server
 
-| Data                       | Readable by the server                                         | Why                                        | Kept until                                         |
-| -------------------------- | -------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------- |
-| Username, password hash    | Username yes, password no                                      | Signing in, being found                    | Account deletion                                   |
-| Profile                    | Yes: display name, bio, pronouns, status, picture              | Shown to people your settings allow        | You change it                                      |
-| Day you joined             | Yes, day only                                                  | Handling abuse                             | Account deletion                                   |
-| Devices                    | Yes: name, public keys, when added, last active day            | Encrypting to each one, letting you review | Removed by you, or after 120 inactive days         |
-| Sessions                   | Hash only                                                      | Staying signed in                          | Sign out or expiry                                 |
-| Recovery codes             | Hash only                                                      | Getting back in without an email           | Used or replaced                                   |
-| Contacts and blocks        | Yes                                                            | Enforcing who may reach you                | You remove them                                    |
-| Conversations              | Yes: members, roles, kind. **Not** group names or descriptions | Delivery and permissions                   | The last member leaves                             |
-| Messages                   | Sender, time, size, order. **Not** content or type             | Delivery to devices that are offline       | Every device has it plus one hour, or 30 days      |
-| Read and delivered markers | Yes                                                            | Receipts, and knowing what can be deleted  | The conversation ends                              |
-| Files                      | Size and uploader. **Not** content, name or type               | Delivery                                   | 30 days                                            |
-| Reports                    | Yes, including messages the reporter chose to attach           | Moderation                                 | 90 days after they are resolved                    |
-| Badges                     | Yes: verified, staff                                           | Showing who an admin vouched for           | An admin removes them, or you change your username |
-| Messages from staff        | Yes, all of it. They are marked as not encrypted               | Reaching someone about their account       | 90 days                                            |
-| Admin actions              | Yes                                                            | Holding admins to account                  | One year                                           |
+| Data                       | Readable by the server                                                        | Why                                        | Kept until                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Username, password hash    | Username yes, password no                                                     | Signing in, being found                    | Account deletion                                                                             |
+| Profile                    | Yes: display name, bio, pronouns, status, picture                             | Shown to people your settings allow        | You change it                                                                                |
+| Day you joined             | Yes, day only                                                                 | Handling abuse                             | Account deletion                                                                             |
+| Devices                    | Yes: name, public keys, when added, last active day                           | Encrypting to each one, letting you review | Removed by you, or after 120 inactive days                                                   |
+| Sessions                   | Hash only                                                                     | Staying signed in                          | Sign out or expiry                                                                           |
+| Recovery codes             | Hash only                                                                     | Getting back in without an email           | Used or replaced                                                                             |
+| Contacts and blocks        | Yes                                                                           | Enforcing who may reach you                | You remove them                                                                              |
+| Conversations              | Yes: members, roles, kind. **Not** group names or descriptions                | Delivery and permissions                   | The last member leaves                                                                       |
+| Messages                   | Sender, time, size, order. **Not** content or type                            | Delivery to devices that are offline       | Every device has it plus one hour, or 30 days                                                |
+| Read and delivered markers | Yes                                                                           | Receipts, and knowing what can be deleted  | The conversation ends                                                                        |
+| Files                      | Size and uploader. **Not** content, name or type                              | Delivery                                   | 30 days                                                                                      |
+| Mail between people here   | Sender, recipients, time and size. **Not** subject, text or files             | Delivery                                   | Every device that was signed in when it was sent has it, or is removed                       |
+| Normal email               | While it arrives, yes. Stored encrypted, with who it is for, when and how big | Delivery                                   | The same                                                                                     |
+| Email addresses            | Yes: the name, whose it is, and whether it's on                               | Accepting email                            | Never, so that nobody else can get your email. Deleting your account removes the link to you |
+| Reports                    | Yes, including messages the reporter chose to attach                          | Moderation                                 | 90 days after they are resolved                                                              |
+| Badges                     | Yes: verified, staff                                                          | Showing who an admin vouched for           | An admin removes them, or you change your username                                           |
+| Messages from staff        | Yes, all of it. They are marked as not encrypted                              | Reaching someone about their account       | 90 days                                                                                      |
+| Admin actions              | Yes                                                                           | Holding admins to account                  | One year                                                                                     |
 
 Messages are padded by MLS to blur their size, but large and small ones can still be told apart.
+
+Mail has no 30 day limit, because people expect it to wait. A device that stays away for 120 days is removed, and its mail goes with it.
 
 ## Never stored
 
@@ -50,5 +55,7 @@ Theme, notification and layout choices are in local storage.
 - **Staff can write to you, unencrypted.** These come from the official account, sit apart from your chats, and can't be answered. Admins also see your whole profile, even the parts you hide from people, plus how many devices, files and reports an account has. They don't see who you talk to.
 - **Reports are the only way your plaintext reaches the server**, and only what the reporter ticks a box for.
 - **Profile links** put the username after `#`, which browsers don't send to servers.
+- **Normal email isn't private on its way here.** The sender's service, whatever receives email for this server, and this server can read it until it is encrypted to your devices. That happens in memory, before anything is written. It is off until you turn it on, because an address shows that your username exists.
+- **Normal email is shown as text only.** Pictures in an email can tell the sender when and where you opened it, so none are loaded. Links show where they really go.
 - **Requests hide you.** Someone who writes to you for the first time gets no receipts and no presence until you accept.
 - **Deleting an account** removes the rows above at once. Copies on other people's devices stay, and so do an operator's own backups until they expire.

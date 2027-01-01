@@ -96,6 +96,7 @@ for (const theme of ["dark", "light", "amoled"]) {
     for (const section of [
       "Profile",
       "Account",
+      "Mail",
       "Privacy",
       "Devices",
       "Notifications",
@@ -131,6 +132,23 @@ for (const theme of ["dark", "light", "amoled"]) {
     await check(page, "contacts")
     await page.getByRole("button", { name: "Share your name" }).click()
     await check(page, "qr code")
+    await page.keyboard.press("Escape")
+    await page.getByRole("link", { name: "Mail", exact: true }).click()
+    await check(page, "no mail")
+    await page.getByRole("button", { name: "Write a mail" }).click()
+    await page.getByLabel("To", { exact: true }).fill("re")
+    await page
+      .getByRole("list", { name: "Matching contacts" })
+      .getByRole("button", { name: /Ren/ })
+      .click()
+    await page.getByLabel("Subject").fill("Checking this")
+    await check(page, "writing mail")
+    await page.getByRole("button", { name: "Send mail" }).click()
+    await expect(page.getByRole("heading", { name: "Checking this" })).toBeVisible()
+    await check(page, "reading mail")
+    await page.getByRole("button", { name: "Mail options" }).click()
+    await page.getByRole("menuitem", { name: "Delete" }).click()
+    await check(page, "deleting mail")
   })
 }
 

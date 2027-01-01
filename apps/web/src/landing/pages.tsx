@@ -55,6 +55,14 @@ const Features = () => (
           "Several devices",
           "Up to 10. Each has its own keys, and a new one needs approval from one you already use.",
         ],
+        [
+          "Mail",
+          "For longer things, with a subject, threads and files. Sent to usernames and end-to-end encrypted.",
+        ],
+        [
+          "Normal email, if you want it",
+          "If this server is set up for it, you can turn on an address that receives email from anywhere. That email isn't end-to-end encrypted, and is marked that way.",
+        ],
         ["Files and photos", "Up to 25 MB each, encrypted before upload. Voice messages too."],
         [
           "Replies, reactions, edits",
@@ -79,6 +87,7 @@ const Features = () => (
     />
     <h2>Not built yet</h2>
     <ul>
+      <li>Sending to normal email addresses</li>
       <li>Voice and video calls</li>
       <li>Public channels, which would not be end-to-end encrypted and would say so</li>
       <li>iPhone, Mac and Linux apps</li>
@@ -112,6 +121,10 @@ const Security = () => (
           "On your device",
           "In a browser, sealed with a key that scripts can use but can't export. In the Windows app, with a key that Windows protects for your account.",
         ],
+        [
+          "Mail",
+          "AES-256-GCM, with the key sealed to each device using HPKE (RFC 9180) and signed by the sender. Unlike messages, a device keeps the same mail key, so a stolen one can open old mail.",
+        ],
         ["Passwords", "Argon2id, on the server"],
       ]}
     />
@@ -138,6 +151,10 @@ const Security = () => (
       <li>
         <strong>First contact is trust.</strong> Until you compare safety numbers, you're relying on
         the server to have given you the right keys.
+      </li>
+      <li>
+        <strong>Normal email isn't end-to-end encrypted.</strong> Every service that carries it can
+        read it, and so can this server until it has encrypted it to your devices.
       </li>
       <li>
         <strong>The server sees who talks to whom, and when.</strong> Whispr isn't an anonymity
@@ -189,6 +206,14 @@ const Privacy = () => (
         [
           "Read and delivered marks",
           "How far each person has got in a conversation. Shown to others only if you both allow receipts.",
+        ],
+        [
+          "Mail",
+          "Sender, recipients, time and encrypted content. Deleted once every device it was sent to has it.",
+        ],
+        [
+          "Normal email",
+          "Only if you turn on an address. This server can read it while it arrives, encrypts it to your devices before storing it, and deletes it once they have it. The address itself is kept for good, so nobody else can get your email. After you delete your account it no longer points to you.",
         ],
         ["Reports", "What the person reporting wrote and chose to include."],
         [

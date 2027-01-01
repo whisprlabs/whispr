@@ -7,6 +7,30 @@ import type { ReactNode } from "react"
 const TOKEN =
   /```([\s\S]+?)```|`([^`\n]+)`|\*\*(\S(?:[\s\S]*?\S)?)\*\*(?!\*)|~~(\S(?:[\s\S]*?\S)?)~~|(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])|(https?:\/\/[^\s<>"']+)|(?<!\w)@([a-z0-9_]{3,24})\b/gi
 
+/** A link as it was written, and any full stop after it that isn't part of it. */
+function link(url: string, key: number): ReactNode[] {
+  const trailing = /[.,;:!?)\]]+$/.exec(url)?.[0] ?? ""
+  const href = url.slice(0, url.length - trailing.length)
+  return [
+    <a
+      key={key}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="[overflow-wrap:anywhere] underline underline-offset-2"
+    >
+      {href}
+    </a>,
+    trailing,
+  ]
+}
+
+/** Only links, for mail: strangers can send 100,000 characters, which TOKEN can take minutes on. */
+export const linkText = (text: string): ReactNode[] =>
+  text
+    .split(/(https?:\/\/[^\s<>"']+)/)
+    .flatMap((part, index) => (index % 2 ? link(part, index) : part))
+
 export function richText(text: string, mentions: ReadonlySet<string> = new Set()): ReactNode[] {
   const nodes: ReactNode[] = []
   let last = 0
@@ -32,20 +56,7 @@ export function richText(text: string, mentions: ReadonlySet<string> = new Set()
     } else if (strike !== undefined) nodes.push(<s key={key}>{richText(strike, mentions)}</s>)
     else if (italic !== undefined) nodes.push(<em key={key}>{richText(italic, mentions)}</em>)
     else if (url !== undefined) {
-      const trailing = /[.,;:!?)\]]+$/.exec(url)?.[0] ?? ""
-      const href = url.slice(0, url.length - trailing.length)
-      nodes.push(
-        <a
-          key={key}
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer nofollow"
-          className="[overflow-wrap:anywhere] underline underline-offset-2"
-        >
-          {href}
-        </a>,
-        trailing,
-      )
+      nodes.push(...link(url, key))
     } else if (mention && mentions.has(mention.toLowerCase())) {
       nodes.push(
         <span key={key} className="font-medium text-brand-text">

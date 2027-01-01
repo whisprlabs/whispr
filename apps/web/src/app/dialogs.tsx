@@ -419,7 +419,7 @@ export function ReportDialog({
   onClose,
 }: {
   user: PublicUser
-  messages: LocalMessage[]
+  messages: Pick<LocalMessage, "senderId" | "body" | "at">[]
   onClose: () => void
 }) {
   const [attach, setAttach] = useState(false)

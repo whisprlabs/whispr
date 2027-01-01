@@ -17,6 +17,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       UPLOAD_LIMIT_MB: ${UPLOAD_LIMIT_MB:-5000}
       MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB:-1000}
+      MAIL_DOMAIN: ${MAIL_DOMAIN:-}
+      MAIL_SECRET: ${MAIL_SECRET:-}
     # Only your reverse proxy should reach this. It has no TLS of its own.
     ports: ["127.0.0.1:${PORT:-4600}:4600"]
     volumes: ["blobs:/data", "${APPS_FOLDER:-./apps}:/apps:ro"]

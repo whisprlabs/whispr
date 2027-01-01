@@ -4,10 +4,13 @@ import { join } from "node:path"
 import { schema } from "@whispr/database"
 import { eq } from "drizzle-orm"
 import pg from "pg"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanUp } from "../src/worker.ts"
+// @ts-expect-error Plain JavaScript, so that it can be pasted into Cloudflare as it is.
+import handler from "../../../infrastructure/mail/worker.js"
 import { Browser, befriend, startServer, until, type TestServer } from "./harness.ts"
 
+const worker = handler as { email: (message: object, env: object) => Promise<void> }
 const DOMAIN = "mail.test"
 const SECRET = "s".repeat(40)
 let server: TestServer
@@ -142,6 +145,38 @@ describe("mail between people on Whispr", () => {
     expect(mailed(fay!, "For both")).toBeDefined()
   })
 
+  it("tells my other devices later about what I did offline", async () => {
+    const [cai, deb] = await Promise.all(["cai", "deb"].map((name) => browser().register(name)))
+    const laptop = await another(cai!)
+    await send(deb!, [cai!], "Read me offline")
+    await until(() => mailed(cai!, "Read me offline") && mailed(laptop, "Read me offline"), "both")
+    const { api } = cai!.client
+    const { mailRoster } = api
+    api.mailRoster = () => Promise.reject(new Error("offline"))
+    await cai!.client.mail.mark([mailed(cai!, "Read me offline")!.id], "read")
+    expect(mailed(cai!, "Read me offline")!.read).toBe(true)
+    expect(mailed(laptop, "Read me offline")!.read).toBe(false)
+    await cai!.client.mail.sync().catch(() => undefined)
+    api.mailRoster = mailRoster
+    await cai!.client.sync()
+    await until(() => mailed(laptop, "Read me offline")!.read, "the laptop to hear of it")
+  })
+
+  it("isn't held up by one mail that can't be fetched", async () => {
+    const [flo, gus] = await Promise.all(["flo", "gus"].map((name) => browser().register(name)))
+    const { api } = gus!.client
+    const { mailBody } = api
+    const bad = randomUUID()
+    api.mailBody = (id) => (id === bad ? Promise.reject(new Error("broken")) : mailBody(id))
+    await send(flo!, [gus!], "Broken", { id: bad })
+    await send(flo!, [gus!], "Fine")
+    await until(() => mailed(gus!, "Fine"), "the one behind it")
+    expect(mailed(gus!, "Broken")).toBeUndefined()
+    api.mailBody = mailBody
+    await gus!.client.sync()
+    expect(mailed(gus!, "Broken")).toBeDefined()
+  })
+
   it("survives a restart, a backup and a move to another device", async () => {
     const [gil, hal] = await Promise.all(["gil", "hal"].map((name) => browser().register(name)))
     await send(hal!, [gil!], "Keep this", { files: [file("a.txt", "abc")] })
@@ -161,7 +196,7 @@ describe("mail between people on Whispr", () => {
     const again = new Browser(server, gil!.store)
     await again.client.restore()
     expect(mailed(again, "Keep this")).toBeDefined()
-    await again.client.mail.mark([mailed(again, "Keep this")!.id], "deleted").catch(() => undefined)
+    await again.client.mail.mark([mailed(again, "Keep this")!.id], "deleted")
     expect(mailed(again, "Keep this")).toBeUndefined()
     await again.client.importBackup(backup.file, backup.key)
     expect(mailed(again, "Keep this")).toBeDefined()
@@ -213,7 +248,7 @@ describe("who can reach whom", () => {
       .update(schema.devices)
       .set({ mailKey: null })
       .where(eq(schema.devices.userId, pam!.id))
-    await expect(send(oli!, [pam!], "Hi")).rejects.toThrow("open Whispr once")
+    await expect(send(oli!, [pam!], "Hi")).rejects.toThrow("open the newest Whispr")
   })
 
   it("lets nobody else fetch or remove a mail", async () => {
@@ -286,6 +321,37 @@ describe("email from outside", () => {
 
     await wes.client.api.setMailAddress(false)
     expect(await arrive(address, email("Too late"))).toBe(404)
+  })
+
+  it("comes in through the Worker, which tells senders what is final", async () => {
+    const ike = await browser().register("ike")
+    await ike.client.api.setMailAddress(true)
+    const env = { WHISPR_URL: server.address, MAIL_SECRET: SECRET }
+    const deliver = async (to: string, body: string, secret = SECRET) => {
+      let rejected = ""
+      const setReject = (reason: string) => (rejected = reason)
+      const message = { to, raw: new Response(body).body, setReject }
+      await worker.email(message, { ...env, MAIL_SECRET: secret })
+      return rejected
+    }
+    expect(await deliver(`ike@${DOMAIN}`, email("Through the Worker"))).toBe("")
+    await until(() => mailed(ike, "Through the Worker"), "the email")
+    expect(await deliver(`nobody_here@${DOMAIN}`, email("Lost"))).toBe("No such mailbox")
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 413 }))
+    expect(await deliver(`ike@${DOMAIN}`, email("Huge"))).toBe("This mail is too large")
+    vi.unstubAllGlobals()
+    await expect(deliver(`ike@${DOMAIN}`, email("Later"), "wrong")).rejects.toThrow("401")
+  })
+
+  it("asks senders to try later when the server is full", async () => {
+    const jan = await browser().register("jan")
+    await jan.client.api.setMailAddress(true)
+    const { config } = server.ctx
+    const limit = config.UPLOAD_LIMIT_MB
+    config.UPLOAD_LIMIT_MB = 0
+    expect(await arrive(`jan@${DOMAIN}`, email("Wait"))).toBe(503)
+    config.UPLOAD_LIMIT_MB = limit
+    expect(await arrive(`jan@${DOMAIN}`, email("Wait"))).toBe(200)
   })
 
   it("reads files, threads, HTML and damaged mail", async () => {

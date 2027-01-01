@@ -4,9 +4,11 @@ Whispr has had no independent security review. Treat it as experimental.
 
 ## What is protected
 
-Message text, attachments, reactions, edits, group names and group descriptions in DMs and groups. These are encrypted on the sending device and decrypted on approved recipient devices.
+Message text, attachments, reactions, edits, group names and group descriptions in DMs and groups, and the subject, text and files of mail between people on Whispr. These are encrypted on the sending device and decrypted on approved recipient devices.
 
 ## What is not
+
+Normal email from outside is readable by every service that carries it, and by this server while it arrives.
 
 The server sees who talks to whom, when, message sizes, group membership, roles, delivery and read positions, and typing activity. Profiles are readable by the server. See [PRIVACY_ARCHITECTURE.md](PRIVACY_ARCHITECTURE.md).
 
@@ -29,11 +31,16 @@ The server sees who talks to whom, when, message sizes, group membership, roles,
 | Account enumeration                                           | Login gives one answer for every failure and does equal hashing work. Lookup is exact-match, rate limited, and can be turned off.                            | Registration reveals whether a name is taken.                                                                |
 | Password guessing                                             | Argon2id and rate limits per account and per keyed address hash.                                                                                             | Weak passwords remain weak.                                                                                  |
 | Malicious attachments                                         | Only raster images, video and audio render inline, from `blob:` URLs. Everything else is download only. SVG and HTML never render.                           | Decoder bugs in the browser.                                                                                 |
+| Forged mail between people here                               | Each mail is signed by the sending device together with its id and recipients. Recipients check it against the key they pinned.                              |                                                                                                              |
+| Forged email from outside                                     | Shown apart, with a warning that names can be faked. Never threaded with Whispr mail.                                                                        | Whispr doesn't check SPF, DKIM or DMARC itself.                                                              |
+| Hostile email from outside                                    | Parsed on the recipient's device, never on the server. HTML is turned into text in a document that loads nothing and runs nothing.                           | Parser bugs in the client.                                                                                   |
+| Taking over someone's old address                             | An address belongs to its first owner for good. Names that prove who owns a domain are reserved.                                                             |                                                                                                              |
 | Lost or stolen device                                         | Revoking it ends its session and the next commit removes it from every group.                                                                                | It keeps what it already decrypted.                                                                          |
 | Supply chain                                                  | Locked dependency versions, install scripts allowlisted, audit in CI.                                                                                        | A compromised dependency would run in the client.                                                            |
 
 ## Deliberate limits
 
+- **Mail has no forward secrecy.** Chats change keys all the time, but a device keeps one mail key. Someone who steals that key and also kept a copy of old sealed mail can open it. In exchange, mail can wait for weeks and needs no group.
 - **Disappearing messages** are a courtesy between clients. A recipient can always keep a copy.
 - **Local storage encryption** uses a non-extractable WebCrypto key held in the same browser profile. It helps against casual file copying, not against someone who can run code as you. The Windows app's key is protected by the Windows account instead, with the same limit.
 - **Account recovery** restores the account, never old messages. Contacts are told that your keys changed.

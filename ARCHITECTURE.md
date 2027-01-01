@@ -38,6 +38,17 @@ One Node process runs all three roles by default. `ROLES=api`, `gateway` and `wo
 
 The socket is only a shortcut. After any gap, a device compares its cursor with the server and fetches what it missed.
 
+## Mail
+
+Mail doesn't use MLS. It goes to people who may have no conversation yet, waits much longer, and can come from outside, where there is no group to join.
+
+1. Every device has a mail key, signed by its device key.
+2. The sender packs subject, text and files, signs that with the mail's id, and encrypts it once. The key to it is sealed with HPKE to each device of every recipient, and to the sender's own other devices.
+3. The server checks that the sealed keys match the devices it knows, stores one file, and tells everyone.
+4. Each device fetches it, checks it, stores it, and says so. After the last one, the server deletes it.
+
+Reading and deleting are synced with small sealed notes between someone's own devices, so the server doesn't learn what was read. Email from outside is sealed by the server the moment it arrives, without parsing it, and is marked inside as unsigned. From there it takes the same path.
+
 ## The apps
 
 `apps/native` is a Rust program that shows the same interface from its own files. It adds what a page can't have: a SQLite store behind the SDK's `Store` interface, a key protected by the system, a tray icon, save dialogs and notifications. Everything else, encryption included, is the code the website runs. `apps/web/src/lib/platform.ts` is where the two part ways.

@@ -36,6 +36,8 @@ const env = {
   ...(built && { WEB_DIR: join(root, "apps/web/dist"), RATE_LIMIT_SCALE: "100" }),
   BLOB_DIR: join(data, "blobs"),
   LOG_LEVEL: "warn",
+  MAIL_DOMAIN: "mail.localhost",
+  MAIL_SECRET: "only-for-trying-whispr-on-this-computer",
   ...process.env,
 }
 // The browser tests promote an administrator, which only the command line can do.

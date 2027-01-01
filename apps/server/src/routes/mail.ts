@@ -15,7 +15,7 @@ import {
   type MailRoster,
   type WaitingMail,
 } from "@whispr/protocol"
-import { and, eq, inArray, isNotNull, isNull, notExists, sql, sum } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, notExists, sum } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { approved } from "../auth.ts"
 import type { Context } from "../context.ts"
@@ -140,11 +140,13 @@ export function mailRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post("/mail", { bodyLimit: MOST_BYTES }, async (request) => {
     const auth = approved(request)
-    limiter.hit("mail", auth.userId, 300, 3600)
     if (!(request.body instanceof Readable))
       throw new HttpError(400, "bad_request", "Malformed mail")
     const { envelope, sealed } = unpack(await collect(request.body, MOST_BYTES))
     const targets = others(envelope.to, auth.userId)
+    // Notes between my own devices are many and small, and must not use up what I can send.
+    if (targets.length > 0) limiter.hit("mail", auth.userId, 300, 3600)
+    else limiter.hit("mail-own", auth.userId, 3000, 3600)
     const people = await requireReachable(auth.userId, targets, true)
 
     const expected = (await mailDevices(ctx, [auth.userId, ...targets])).filter(
@@ -155,7 +157,7 @@ export function mailRoutes(app: FastifyInstance, ctx: Context) {
       throw new HttpError(
         409,
         "conflict",
-        `${person.displayName} can't get mail yet. They have to open Whispr once first.`,
+        `${person.displayName} can't get mail yet. They have to open the newest Whispr once first.`,
       )
     }
     const given = new Set(envelope.keys.map((key) => key.deviceId))
@@ -358,6 +360,8 @@ export async function outsideMail(app: FastifyInstance, ctx: Context) {
         },
       )
     } catch (error) {
+      // No room here isn't the sender's fault, so it must not be the final answer 413 is.
+      if (error instanceof HttpError) throw new HttpError(503, error.code, error.message)
       if (!isUniqueViolation(error)) throw error
     }
     state.publish([person.id], { t: "mail" })

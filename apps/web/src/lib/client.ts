@@ -4,7 +4,9 @@ import { QueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { create } from "zustand"
 import { titleOf } from "./format.ts"
+import { htmlText } from "./html-text.ts"
 import { IdbStore } from "./idb-store.ts"
+import { mailPeople, replies, threadsOf, type MailThread } from "./mail.ts"
 import { isApp, SERVER } from "./platform.ts"
 import { usePreferences } from "./preferences.ts"
 
@@ -18,6 +20,8 @@ interface AppState {
   me: Me | null
   connection: "connecting" | "online" | "offline"
   conversations: Conversation[]
+  /** Newest first. */
+  mail: MailThread[]
   typing: Record<string, Record<string, number>>
   online: Record<string, boolean>
   toasts: Toast[]
@@ -29,6 +33,7 @@ export const useApp = create<AppState>(() => ({
   me: null,
   connection: "connecting",
   conversations: [],
+  mail: [],
   typing: {},
   online: {},
   toasts: [],
@@ -70,44 +75,53 @@ const sorted = (all: Iterable<Conversation>) =>
   )
 
 let refresh = 0
-/** Many events can land in one tick. The list is rebuilt once per frame at most. */
-function refreshConversations() {
+/** Many events can land in one tick. The lists are rebuilt once per frame at most. */
+function refreshLists() {
   if (refresh) return
   refresh = window.setTimeout(() => {
     refresh = 0
     const conversations = sorted(client.conversations.values())
-    useApp.setState({ conversations })
-    const unread = conversations.filter((c) => c.unread > 0 && !c.settings.muted).length
+    const mail = threadsOf(client.mail.all.values())
+    useApp.setState({ conversations, mail })
+    const unread =
+      conversations.filter((c) => c.unread > 0 && !c.settings.muted).length +
+      mail.filter((thread) => thread.unread > 0).length
     document.title = unread ? `(${unread}) Whispr` : "Whispr"
   }, 16)
 }
 
-const openConversation = (id: string) =>
-  window.dispatchEvent(new CustomEvent("whispr:open", { detail: id }))
+const open = (path: string) =>
+  window.dispatchEvent(new CustomEvent("whispr:open", { detail: path }))
 
-async function notify(conversation: Conversation, message: LocalMessage) {
+/** `plain` is all it says when previews are off. */
+async function notify(path: string, from: string, text: string, plain: string) {
   const { notifications, notificationPreview } = usePreferences.getState()
-  if (!notifications || conversation.settings.muted || document.hasFocus()) return
+  if (!notifications || document.hasFocus()) return
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return
-  const title = notificationPreview ? titleOf(conversation, client.me!.id) : "Whispr"
-  const body = notificationPreview
-    ? message.body || (message.file?.voice ? "Voice message" : (message.file?.name ?? ""))
-    : "New message"
+  const title = notificationPreview ? from : "Whispr"
+  const body = notificationPreview ? text : plain
   if (isApp) {
     const { sendNotification } = await import("@tauri-apps/plugin-notification")
-    return sendNotification({ title, body, extra: { conversation: conversation.id } })
+    return sendNotification({ title, body, extra: { path } })
   }
-  const shown = new Notification(title, { body, tag: conversation.id, icon: "/icon-192.png" })
+  const shown = new Notification(title, { body, tag: path, icon: "/icon-192.png" })
   shown.onclick = () => {
     window.focus()
-    openConversation(conversation.id)
+    open(path)
     shown.close()
   }
 }
 
 function connectEvents() {
-  client.on("conversations", refreshConversations)
-  client.on("messages", refreshConversations)
+  client.on("conversations", refreshLists)
+  client.on("messages", refreshLists)
+  client.on("mail", refreshLists)
+  client.on("mail-arrived", (mail) => {
+    const title = mailPeople([mail.from])
+    void attempt(() =>
+      notify(`/mail/${mail.thread}`, title, mail.subject || "No subject", "New mail"),
+    )
+  })
   client.on("account", () => {
     useApp.setState({ me: client.me })
     void queries.invalidateQueries({ queryKey: ["devices"] })
@@ -128,7 +142,14 @@ function connectEvents() {
   client.on("problem", (text) => toast(text, "error"))
   client.on("signed-out", () => {
     queries.clear()
-    useApp.setState({ phase: "signed-out", me: null, conversations: [], recoveryCodes: null })
+    useApp.setState({
+      phase: "signed-out",
+      me: null,
+      conversations: [],
+      mail: [],
+      recoveryCodes: null,
+    })
+    replies.clear()
   })
   client.on("typing", ({ conversationId, userId }) => {
     const until = Date.now() + 5000
@@ -149,7 +170,12 @@ function connectEvents() {
       const { [message.senderId]: _done, ...rest } = typing[conversation.id] ?? {}
       return { typing: { ...typing, [conversation.id]: rest } }
     })
-    void attempt(() => notify(conversation, message))
+    if (!conversation.settings.muted) {
+      const { body, file } = message
+      const text = body || (file?.voice ? "Voice message" : (file?.name ?? ""))
+      const title = titleOf(conversation, client.me!.id)
+      void attempt(() => notify(`/c/${conversation.id}`, title, text, "New message"))
+    }
     // The server deletes files after 30 days, so an app that keeps everything fetches them now.
     const mine = conversation.detail.members.find((member) => member.user.id === client.me?.id)
     if (isApp && message.file && mine?.state !== "request") {
@@ -168,7 +194,7 @@ function connectEvents() {
 
 export function enterApp() {
   useApp.setState({ phase: "ready", me: client.me })
-  refreshConversations()
+  refreshLists()
   client.start()
 }
 
@@ -183,8 +209,8 @@ async function nativeClient() {
   let session = await store.get<string>("session")
   void onAction(({ notification }) => {
     void invoke("show_window")
-    const id = notification?.extra?.conversation
-    if (typeof id === "string") openConversation(id)
+    const path = notification?.extra?.path
+    if (typeof path === "string") open(path)
   })
   const transport: Transport = {
     url: SERVER,
@@ -197,7 +223,7 @@ async function nativeClient() {
     },
     openSocket: (url) => new WebSocket(url, ["whispr", session ?? "none"]),
   }
-  return new WhisprClient(transport, store)
+  return new WhisprClient(transport, store, htmlText)
 }
 const browserClient = async () =>
   new WhisprClient(
@@ -207,6 +233,7 @@ const browserClient = async () =>
       openSocket: (url) => new WebSocket(url),
     },
     await IdbStore.open(),
+    htmlText,
   )
 
 const supported = () => "locks" in navigator && "indexedDB" in window && crypto.subtle !== undefined

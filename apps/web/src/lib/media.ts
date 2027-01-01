@@ -75,7 +75,9 @@ export async function saveFile(file: Attachment) {
   const url = toObjectUrl(await client.openFile(file), file.mime)
   await download(url, file.name)
 }
-export async function download(url: string, name: string) {
+export async function download(url: string, given: string) {
+  // The sender chose it, and a path in it would point the save dialog somewhere else.
+  const name = given.replace(/[\\/:]/g, "_")
   if (isApp) {
     const [{ save }, { writeFile }] = await Promise.all([
       import("@tauri-apps/plugin-dialog"),

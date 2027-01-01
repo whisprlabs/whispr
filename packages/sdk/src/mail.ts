@@ -42,6 +42,7 @@ interface Host {
   emit: <K extends "mail" | "mail-arrived">(type: K, payload: ClientEventMap[K]) => void
   readHtml: (html: string) => string
 }
+type Mark = Pick<Extract<MailContent, { t: "mark" }>, "ids" | "as">
 type NewFile = { name: string; mime: string; data: Uint8Array }
 type Opened =
   { mail: Omit<Mail, "files">; files: NewFile[] } | { mark: Extract<MailContent, { t: "mark" }> }
@@ -84,6 +85,7 @@ export class Mailbox {
   readonly #host: Host
   #key: (MailKey & { sent: boolean }) | undefined
   #queue: Promise<unknown> = Promise.resolve()
+  #marking: Promise<unknown> = Promise.resolve()
 
   constructor(host: Host) {
     this.#host = host
@@ -125,15 +127,45 @@ export class Mailbox {
       this.#key = { ...this.#key, sent: true }
       await store.write({ set: { "mail-key": this.#key } })
     }
+    await this.#tellOthers()
     for (;;) {
       const waiting = await api.mail()
+      let failure: unknown
       for (const item of waiting) {
-        if (!this.all.has(item.id)) await this.#take(item)
-        // Only after it is saved here, because this is when the server may delete it.
-        await api.deleteMail(item.id)
+        try {
+          if (!this.all.has(item.id)) await this.#take(item)
+          // Only after it is saved here, because this is when the server may delete it.
+          await api.deleteMail(item.id)
+        } catch (error) {
+          // One that can't be fetched must not hold up the rest. It is tried again next time.
+          failure ??= error
+        }
       }
+      if (failure) throw failure as Error
       if (waiting.length === 0) return
     }
+  }
+
+  /** Changes my other devices haven't heard of yet, perhaps because I was offline. */
+  async #tellOthers() {
+    const { store } = this.#host
+    for (;;) {
+      const [next] = (await store.get<Mark[]>("mail-marks")) ?? []
+      if (!next) return
+      const content: MailContent = { t: "mark", from: this.#from(), ...next }
+      await this.#deliver(crypto.randomUUID(), [], pack(content))
+      await this.#changeMarks((marks) => marks.slice(1))
+    }
+  }
+  /** One at a time, because a mark can be added while another one is being sent. */
+  #changeMarks(change: (marks: Mark[]) => Mark[]) {
+    const { store } = this.#host
+    const run = this.#marking.then(async () => {
+      const marks = change((await store.get<Mark[]>("mail-marks")) ?? [])
+      await store.write({ set: { "mail-marks": marks } })
+    })
+    this.#marking = run.catch(() => undefined)
+    return run
   }
 
   async #take(item: WaitingMail) {
@@ -329,7 +361,7 @@ export class Mailbox {
       for (const device of others) await this.#requireGenuine(device)
       if (others.length === 0) {
         if (to.length === 0) return Date.now()
-        throw new Error("They can't get mail yet. They have to open Whispr once first.")
+        throw new Error("They can't get mail yet. They have to open the newest Whispr once first.")
       }
       const { data, keys } = await sealMail(identity(), id, content, others)
       try {
@@ -351,7 +383,7 @@ export class Mailbox {
 
   // ---- reading and deleting ----
 
-  async #mark({ ids, as }: Pick<Extract<MailContent, { t: "mark" }>, "ids" | "as">) {
+  async #mark({ ids, as }: Mark) {
     const known = ids.flatMap((id) => this.all.get(id) ?? [])
     if (as === "deleted") {
       for (const mail of known) this.all.delete(mail.id)
@@ -373,17 +405,16 @@ export class Mailbox {
     this.#host.emit("mail", undefined)
   }
 
-  /**
-   * Changes it here, then on my other devices.
-   * shortcut: if that fails, they don't hear about it. Queue it if people notice.
-   */
-  async mark(ids: string[], as: "read" | "unread" | "deleted") {
+  /** Changes it here at once, and on my other devices as soon as they can be told. */
+  async mark(ids: string[], as: Mark["as"]) {
     await this.#mark({ ids, as })
+    const added: Mark[] = []
     for (let at = 0; at < ids.length; at += limits.mailMarks) {
-      const part = ids.slice(at, at + limits.mailMarks)
-      const content: MailContent = { t: "mark", from: this.#from(), ids: part, as }
-      await this.#deliver(crypto.randomUUID(), [], pack(content))
+      added.push({ ids: ids.slice(at, at + limits.mailMarks), as })
     }
+    await this.#changeMarks((marks) => [...marks, ...added])
+    // Every sync sends what is left, so this one failing loses nothing.
+    void this.sync().catch(() => undefined)
   }
 
   async openFile(id: string): Promise<Uint8Array> {

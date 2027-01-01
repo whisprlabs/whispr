@@ -274,6 +274,11 @@ export class WhisprClient {
       await this.#wipe()
     }
   }
+  async setMailAddress(on: boolean) {
+    const mail = await this.api.setMailAddress(on)
+    await this.#store.write({ set: { me: (this.me = { ...this.me!, mail }) } })
+    this.#emit("account", undefined)
+  }
   async deleteAccount(password: string) {
     await this.api.deleteAccount(password)
     this.stop()

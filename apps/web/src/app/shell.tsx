@@ -1,5 +1,5 @@
 import type { Me } from "@whispr/protocol"
-import { Bookmark, Inbox, MessageSquare, Settings, UserRound, WifiOff } from "lucide-react"
+import { Bookmark, Inbox, Mail, MessageSquare, Settings, UserRound, WifiOff } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { attempt, client, useApp } from "../lib/client.ts"
@@ -11,6 +11,9 @@ import { Glide } from "../ui/motion.tsx"
 import { Chat } from "./chat.tsx"
 import { Contacts } from "./contacts.tsx"
 import { NewChat, NewGroup, useContacts } from "./dialogs.tsx"
+import { Compose } from "./mail-compose.tsx"
+import { MailList } from "./mail-list.tsx"
+import { DeleteMail, MailRoute } from "./mail.tsx"
 import { Official, useOfficial } from "./official.tsx"
 import { Requests } from "./requests.tsx"
 import { SettingsScreen } from "./settings.tsx"
@@ -48,6 +51,10 @@ export function Shell({ me }: { me: Me }) {
   const official = useOfficial()
   const inChat = pathname.startsWith("/c/") || pathname === "/official"
   const showsList = pathname === "/" || inChat
+  const inMail = pathname.startsWith("/mail")
+  // On a phone, one thing at a time: what is open covers the list and the tabs.
+  const reading = inChat || pathname.startsWith("/mail/")
+  const unreadMail = useApp((state) => state.mail.some((thread) => thread.unread > 0))
   const requests = conversations.filter((c) => isRequest(c, me.id)).length
   const unread =
     conversations.some((c) => c.unread > 0 && !c.settings.muted && !isRequest(c, me.id)) ||
@@ -61,7 +68,7 @@ export function Shell({ me }: { me: Me }) {
       setDialog("chat")
       history.replaceState(null, "", location.pathname)
     }
-    const open = (event: Event) => void navigate(`/c/${(event as CustomEvent<string>).detail}`)
+    const open = (event: Event) => void navigate((event as CustomEvent<string>).detail)
     window.addEventListener("whispr:open", open)
     return () => window.removeEventListener("whispr:open", open)
   }, [navigate])
@@ -99,11 +106,14 @@ export function Shell({ me }: { me: Me }) {
         role="navigation"
         aria-label="Main"
         highlight="rounded-lg bg-surface max-md:hidden"
-        className={`shrink-0 items-center border-t pb-[env(safe-area-inset-bottom)] md:flex md:w-16 md:flex-col md:border-t-0 md:border-r md:py-3 ${inChat ? "hidden" : "flex"}`}
+        className={`shrink-0 items-center border-t pb-[env(safe-area-inset-bottom)] md:flex md:w-16 md:flex-col md:border-t-0 md:border-r md:py-3 ${reading ? "hidden" : "flex"}`}
       >
         <Mark draw className="mb-4 hidden w-8 md:block" />
         <Tab to="/" label="Chats" dot={unread ?? false} active={showsList}>
           <MessageSquare aria-hidden="true" />
+        </Tab>
+        <Tab to="/mail" label="Mail" dot={unreadMail}>
+          <Mail aria-hidden="true" />
         </Tab>
         <Tab to="/contacts" label="Contacts">
           <UserRound aria-hidden="true" />
@@ -137,29 +147,47 @@ export function Shell({ me }: { me: Me }) {
             <WifiOff className="size-3.5" aria-hidden="true" />
             {connection === "connecting"
               ? "Connecting"
-              : "Offline. Messages you write are sent when you're back."}
+              : inMail
+                ? "Offline. You can read your mail, and send it once you're back."
+                : "Offline. Messages you write are sent when you're back."}
           </p>
         )}
         <div className="flex min-h-0 flex-1">
-          {showsList && (
+          {(showsList || inMail) && (
             <>
               <div
-                className={`min-h-0 w-full shrink-0 md:block md:w-(--list) ${inChat ? "hidden" : ""}`}
+                className={`min-h-0 w-full shrink-0 md:block md:w-(--list) ${reading ? "hidden" : ""}`}
                 style={{ "--list": `${listWidth}px` } as React.CSSProperties}
               >
-                <Sidebar
-                  me={me}
-                  onNewChat={() => setDialog("chat")}
-                  onNewGroup={() => setDialog("group")}
-                />
+                {inMail ? (
+                  <MailList me={me} />
+                ) : (
+                  <Sidebar
+                    me={me}
+                    onNewChat={() => setDialog("chat")}
+                    onNewGroup={() => setDialog("group")}
+                  />
+                )}
               </div>
               <Resizer />
             </>
           )}
-          <main className={`min-w-0 flex-1 ${pathname === "/" ? "hidden md:block" : ""}`}>
+          <main
+            className={`min-w-0 flex-1 ${pathname === "/" || pathname === "/mail" ? "hidden md:block" : ""}`}
+          >
             <Routes>
               <Route path="/c/:id" element={<ChatRoute />} />
               <Route path="/official" element={<Official />} />
+              <Route
+                path="/mail"
+                element={
+                  <div className="grid h-full place-items-center">
+                    <Empty title="Pick a mail">Or write one with the pen above the list.</Empty>
+                  </div>
+                }
+              />
+              <Route path="/mail/new" element={<Compose />} />
+              <Route path="/mail/:id" element={<MailRoute me={me} />} />
               <Route path="/contacts" element={<Contacts onAdd={() => setDialog("chat")} />} />
               <Route path="/requests" element={<Requests />} />
               <Route path="/settings/:section?" element={<SettingsScreen me={me} />} />
@@ -195,6 +223,7 @@ export function Shell({ me }: { me: Me }) {
           onGroup={() => setDialog("group")}
         />
       )}
+      <DeleteMail />
       {dialog === "group" && <NewGroup onClose={() => setDialog(null)} />}
     </div>
   )
@@ -238,7 +267,7 @@ function Resizer() {
   return (
     <div
       role="separator"
-      aria-label="Resize conversation list"
+      aria-label="Resize list"
       aria-orientation="vertical"
       aria-valuenow={listWidth}
       aria-valuemin={260}
