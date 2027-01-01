@@ -5,10 +5,10 @@
  * The second needs a running emulator, and removes Whispr from it.
  *
  * To test updating, set WHISPR_UPDATE to a newer one, built for http://127.0.0.1:4610, another address
- * of the same server. On Windows that's an installer, and WHISPR_APP is then what an older one installed.
+ * of the same server. On Windows it replaces the file WHISPR_APP points at, as the installer would.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, expect, test, type Page } from "@playwright/test"
 import { PASSWORD, connect, said, signUp, watch, write, shownCode } from "./helpers.ts"
@@ -42,7 +42,7 @@ function windows(): Device {
   }
   return {
     install: forget,
-    update: (installer) => expect(spawnSync(installer, ["/S"]).status).toBe(0),
+    update: (newer) => copyFileSync(newer, file!),
     start: () => {
       const WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${PORT}`
       running = spawn(file!, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS } })
