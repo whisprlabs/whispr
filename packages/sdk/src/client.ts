@@ -33,6 +33,7 @@ import {
 } from "@whispr/protocol"
 import { Api, ApiError, NetworkError, type Progress, type Transport } from "./api.ts"
 import { applyContent, notice, type ChatContent } from "./content.ts"
+import { Mailbox } from "./mail.ts"
 import { LiveSocket } from "./socket.ts"
 import type { Store, StoreWrite } from "./store.ts"
 import { Trust } from "./trust.ts"
@@ -41,6 +42,7 @@ import type {
   Conversation,
   ConversationSettings,
   LocalMessage,
+  Mail,
   Notice,
 } from "./types.ts"
 
@@ -77,6 +79,8 @@ interface Identity extends DeviceIdentity {
 interface Backup {
   messages: LocalMessage[]
   settings: Record<string, ConversationSettings>
+  /** Missing from backups made before there was mail. */
+  mail?: Mail[]
 }
 type History = Extract<Content, { t: "history" }>
 /** At worst three bytes each, which still fits in one upload. */
@@ -97,6 +101,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export class WhisprClient {
   readonly api: Api
   readonly conversations = new Map<string, Conversation>()
+  readonly mail: Mailbox
   me: Me | null = null
 
   readonly #store: Store
@@ -114,7 +119,7 @@ export class WhisprClient {
   #running = false
   #noticeCount = 0
 
-  constructor(transport: Transport, store: Store) {
+  constructor(transport: Transport, store: Store, readHtml = (html: string) => html) {
     this.api = new Api(transport)
     this.#store = store
     this.#trust = new Trust(store)
@@ -122,6 +127,16 @@ export class WhisprClient {
       onEvent: (event) => void this.#onEvent(event).catch((error) => this.#problem(error)),
       onState: (state) => this.#emit("connection", state),
       onRejected: () => void this.#checkSession(),
+    })
+    this.mail = new Mailbox({
+      api: this.api,
+      store,
+      trust: this.#trust,
+      identity: () => this.#identity!,
+      me: () => this.me!,
+      keysChanged: (userId) => this.#keysChanged(userId),
+      emit: (type, payload) => this.#emit(type, payload),
+      readHtml,
     })
   }
 
@@ -186,6 +201,7 @@ export class WhisprClient {
     this.me = result.me
     await this.#store.write({ set: { identity: this.#identity, me: result.me, ...packages } })
     await this.#trust.load()
+    await this.mail.load()
     await this.#trust.trustOwn(identity.deviceId, result.me.id, device.signatureKey)
     return result
   }
@@ -208,6 +224,7 @@ export class WhisprClient {
     this.me = (await this.#store.get<Me>("me")) ?? null
     if (!this.#identity || !this.me) return false
     await this.#trust.load()
+    await this.mail.load()
     for (const key of await this.#store.keys("group:")) {
       const saved = await this.#store.get<StoredGroup>(key)
       if (!saved) continue
@@ -269,6 +286,7 @@ export class WhisprClient {
     this.conversations.clear()
     this.#identity = null
     this.me = null
+    this.mail.forget()
     this.#emit("signed-out", undefined)
   }
   async #checkSession() {
@@ -322,6 +340,7 @@ export class WhisprClient {
     )
     await this.#flushOutbox()
     await this.#refillKeyPackages()
+    await this.mail.sync().catch((error: unknown) => this.#problem(error))
     void this.#takeHistory()
   }
 
@@ -345,6 +364,8 @@ export class WhisprClient {
         return this.#onConversation(event.conversationId)
       case "welcome":
         return this.#welcomes()
+      case "mail":
+        return this.mail.sync()
       case "receipt":
         return this.#onReceipt(event)
       case "typing":
@@ -1133,7 +1154,8 @@ export class WhisprClient {
   async exportBackup() {
     const settings: Backup["settings"] = {}
     for (const [id, conversation] of this.conversations) settings[id] = conversation.settings
-    const backup: Backup = { messages: await this.#store.allMessages(), settings }
+    const mail = [...this.mail.all.values()]
+    const backup: Backup = { messages: await this.#store.allMessages(), settings, mail }
     return sealBackup(JSON.stringify(backup))
   }
 
@@ -1164,10 +1186,10 @@ export class WhisprClient {
     }
     for (const id of this.conversations.keys()) await this.#recount(id)
     this.#emit("conversations", undefined)
-    return missing.length
+    return missing.length + (await this.mail.merge(backup.mail ?? []))
   }
 
-  /** Sends the messages, settings and files on this device to another one of mine. */
+  /** Sends the messages, mail, settings and files on this device to another one of mine. */
   async sendHistory(to: string, onProgress: Progress = () => undefined) {
     const saved = [...this.conversations.values()].find(({ detail }) => detail.kind === "self")
     const id = saved?.id ?? (await this.open({ kind: "self" }))
@@ -1212,19 +1234,21 @@ export class WhisprClient {
 
     const settings: Backup["settings"] = {}
     for (const [key, conversation] of this.conversations) settings[key] = conversation.settings
-    const parts: string[][] = [[]]
+    const parts: Record<"messages" | "mail", string[]>[] = [{ messages: [], mail: [] }]
     let chars = 0
-    for (const message of await this.#store.allMessages()) {
-      const json = JSON.stringify(message)
+    const add = (kind: "messages" | "mail", entry: LocalMessage | Mail) => {
+      const json = JSON.stringify(entry)
       if (chars + json.length > HISTORY_CHARS) {
-        parts.push([])
+        parts.push({ messages: [], mail: [] })
         chars = 0
       }
-      parts.at(-1)!.push(json)
+      parts.at(-1)![kind].push(json)
       chars += json.length + 1
     }
-    for (const [index, messages] of parts.entries()) {
-      const json = `{"messages":[${messages.join()}],"settings":${JSON.stringify(index ? {} : settings)}}`
+    for (const message of await this.#store.allMessages()) add("messages", message)
+    for (const mail of this.mail.all.values()) add("mail", mail)
+    for (const [index, { messages, mail }] of parts.entries()) {
+      const json = `{"messages":[${messages.join()}],"mail":[${mail.join()}],"settings":${JSON.stringify(index ? {} : settings)}}`
       await send(new TextEncoder().encode(json), index === parts.length - 1)
     }
     onProgress(1)

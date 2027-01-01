@@ -9,6 +9,9 @@ import type {
   ConversationDetail,
   CreateConversationBody,
   Device,
+  MailEnvelope,
+  MailRoster,
+  MailSettings,
   Me,
   MessagePage,
   NewDevice,
@@ -18,6 +21,7 @@ import type {
   ReportBody,
   ReportView,
   SendResult,
+  WaitingMail,
   WelcomeEnvelope,
 } from "@whispr/protocol"
 
@@ -173,6 +177,24 @@ export class Api {
   adminSuspend = (id: string, body: object) =>
     this.#json("POST", `/admin/users/${id}/suspend`, body)
   adminAudit = () => this.#json<AuditEntry[]>("GET", "/admin/audit")
+
+  putMailKey = (body: { key: string; signature: string }) => this.#json("PUT", "/mail/key", body)
+  mailRoster = (userIds: string[]) => this.#json<MailRoster>("POST", "/mail/roster", { userIds })
+  mail = () => this.#json<WaitingMail[]>("GET", "/mail")
+  deleteMail = (id: string) => this.#json("DELETE", `/mail/${id}`)
+  setMailAddress = (on: boolean) => this.#json<MailSettings>("PUT", "/mail/address", { on })
+  mailBody = async (id: string) =>
+    new Uint8Array(await (await this.#request("GET", `/mail/${id}`)).arrayBuffer())
+  async sendMail(envelope: MailEnvelope, sealed: Uint8Array): Promise<{ at: string }> {
+    const head = new TextEncoder().encode(JSON.stringify(envelope))
+    const body = new Uint8Array(4 + head.length + sealed.length)
+    new DataView(body.buffer).setUint32(0, head.length, true)
+    body.set(head, 4)
+    body.set(sealed, 4 + head.length)
+    const headers = { "content-type": "application/octet-stream" }
+    const response = await this.#request("POST", "/mail", { body, headers })
+    return (await response.json()) as { at: string }
+  }
 
   /** Uploads bytes that are already encrypted, or an avatar when there is no conversation. */
   async upload(

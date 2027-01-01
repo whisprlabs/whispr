@@ -15,6 +15,7 @@
     "@fastify/helmet": "^13.2.1",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
+    "@whispr/crypto": "workspace:*",
     "@whispr/database": "workspace:*",
     "@whispr/protocol": "workspace:*",
     "drizzle-orm": "^0.45.4",
@@ -25,7 +26,6 @@
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
-    "@whispr/crypto": "workspace:*",
     "@whispr/sdk": "workspace:*",
     "pg": "^8.23.1",
     "ws": "^8.23.4"

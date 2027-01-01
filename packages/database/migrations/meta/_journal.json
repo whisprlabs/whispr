@@ -15,6 +15,13 @@
       "when": 1798723109660,
       "tag": "0001_badges_and_official",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798783686082,
+      "tag": "0002_mail",
+      "breakpoints": true
     }
   ]
 }

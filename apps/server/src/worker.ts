@@ -9,6 +9,8 @@ const {
   conversationDevices,
   conversations,
   devices,
+  mail,
+  mailDeliveries,
   members,
   messages,
   officialMessages,
@@ -69,13 +71,30 @@ export async function cleanUp({ db, blobs: files }: Context): Promise<void> {
       ),
     )
 
+  // Removed devices never come for their mail. Once nobody else will either, it goes.
+  await db
+    .delete(mailDeliveries)
+    .where(
+      inArray(
+        mailDeliveries.deviceId,
+        db.select({ id: devices.id }).from(devices).where(isNotNull(devices.revokedAt)),
+      ),
+    )
+  await db
+    .delete(mail)
+    .where(notExists(db.select().from(mailDeliveries).where(eq(mailDeliveries.mailId, mail.id))))
+
   const unused = await db
     .select({ id: blobs.id })
     .from(blobs)
     .where(
       or(
-        and(eq(blobs.avatar, false), lt(blobs.at, expired)),
-        and(eq(blobs.avatar, false), isNull(blobs.conversationId)),
+        and(isNotNull(blobs.conversationId), lt(blobs.at, expired)),
+        and(
+          eq(blobs.avatar, false),
+          isNull(blobs.conversationId),
+          notExists(db.select().from(mail).where(eq(mail.blobId, blobs.id))),
+        ),
         and(
           eq(blobs.avatar, true),
           lt(blobs.at, daysAgo(1)),

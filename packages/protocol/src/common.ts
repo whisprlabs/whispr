@@ -17,6 +17,15 @@ export const limits = {
   bodyChars: 8000,
   retentionDays: 30,
   officialChars: 2000,
+  mailRecipients: 20,
+  mailFiles: 20,
+  mailMarks: 500,
+  subjectChars: 200,
+  mailChars: 100_000,
+  /** One mail with its files, sealed. */
+  mailBytes: 25 * 1024 * 1024,
+  /** Email from outside that one person's devices haven't picked up yet. */
+  outsideMailBytes: 100 * 1024 * 1024,
 } as const
 /** Messages from the server's staff come from the account with this name, once it has both badges. */
 export const OFFICIAL_USERNAME = "whispr"

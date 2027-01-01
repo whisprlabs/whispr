@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@whispr/crypto": "workspace:*",
-    "@whispr/protocol": "workspace:*"
+    "@whispr/protocol": "workspace:*",
+    "postal-mime": "4.3.1"
   }
 }

@@ -75,7 +75,7 @@ const text = new TextEncoder()
 const fromUtf8 = new TextDecoder("utf-8", { fatal: true })
 
 let suite: Promise<CiphersuiteImpl> | undefined
-const cipherSuite = () => (suite ??= getCiphersuiteImpl(CIPHERSUITE).then(fillGaps))
+export const cipherSuite = () => (suite ??= getCiphersuiteImpl(CIPHERSUITE).then(fillGaps))
 
 export class CryptoError extends Error {
   override name = "CryptoError"

@@ -50,6 +50,9 @@ export const devices = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: now("created_at"),
     lastSeenDay: date("last_seen_day").notNull().defaultNow(),
+    /** What mail for this device is sealed to, signed by `signatureKey`. */
+    mailKey: text("mail_key"),
+    mailKeySignature: text("mail_key_signature"),
   },
   (t) => [index("devices_user").on(t.userId)],
 )
@@ -219,6 +222,56 @@ export const blobs = pgTable(
     at: now("at"),
   },
   (t) => [index("blobs_owner").on(t.ownerId), index("blobs_at").on(t.at)],
+)
+
+export const mail = pgTable(
+  "mail",
+  {
+    id: uuid("id").primaryKey(),
+    blobId: uuid("blob_id")
+      .notNull()
+      .references(() => blobs.id, { onDelete: "cascade" }),
+    senderId: uuid("sender_id").references(() => users.id, { onDelete: "set null" }),
+    /** Copied, because mail can wait longer than the device that signed it exists. */
+    senderDeviceId: uuid("sender_device_id"),
+    senderKey: text("sender_key"),
+    /** Who it is for, when it came from outside. Otherwise it has a sender. */
+    outsideFor: uuid("outside_for").references(() => users.id, { onDelete: "cascade" }),
+    at: now("at"),
+  },
+  (t) => [index("mail_blob").on(t.blobId), index("mail_outside_for").on(t.outsideFor)],
+)
+
+/** One row for each device that still has to pick a mail up. The mail goes with the last one. */
+export const mailDeliveries = pgTable(
+  "mail_deliveries",
+  {
+    mailId: uuid("mail_id")
+      .notNull()
+      .references(() => mail.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    sealedKey: text("sealed_key").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mailId, t.deviceId] }),
+    index("mail_deliveries_device").on(t.deviceId),
+  ],
+)
+
+/**
+ * An address belongs to its first owner for good, even after they rename or delete their account.
+ * Otherwise the next person with that name would get their password resets.
+ */
+export const mailAddresses = pgTable(
+  "mail_addresses",
+  {
+    name: text("name").primaryKey(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    active: boolean("active").notNull(),
+  },
+  (t) => [index("mail_addresses_user").on(t.userId)],
 )
 
 export const reports = pgTable(

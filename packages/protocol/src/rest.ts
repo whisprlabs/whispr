@@ -11,6 +11,7 @@ import {
   type PrivacySettings,
   type Role,
 } from "./common.ts"
+import type { MailSettings } from "./mail.ts"
 
 const keyPackages = z.array(base64(8_000)).min(1).max(100)
 export const newDevice = z.object({
@@ -157,6 +158,7 @@ export interface Me extends PublicUser {
   deviceId: string
   deviceApproved: boolean
   recoveryCodesLeft: number
+  mail: MailSettings
 }
 export interface AuthResult {
   me: Me

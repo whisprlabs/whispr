@@ -2,6 +2,7 @@ import type { TrustedDevice } from "@whispr/crypto"
 import type { RosterDevice } from "@whispr/protocol"
 import type { Store } from "./store.ts"
 
+type KnownDevice = Omit<RosterDevice, "live">
 interface TrustData {
   devices: Record<string, { userId: string; key: string }>
   /** People whose safety number was compared, until any of their keys change. */
@@ -29,7 +30,7 @@ export class Trust {
   verified = (userId: string) => this.#data.verified[userId] === true
 
   /** Returns the people who gained a device after we already knew at least one. */
-  async observe(roster: RosterDevice[]): Promise<string[]> {
+  async observe(roster: KnownDevice[]): Promise<string[]> {
     const { devices, verified } = this.#data
     const known = new Set(Object.values(devices).map((device) => device.userId))
     const changed = new Set<string>()
@@ -48,7 +49,7 @@ export class Trust {
   }
 
   /** A roster entry that contradicts a pinned key must never be used. */
-  matches = ({ id, userId, signatureKey }: RosterDevice) =>
+  matches = ({ id, userId, signatureKey }: KnownDevice) =>
     this.#data.devices[id]?.key === signatureKey && this.#data.devices[id].userId === userId
 
   async setVerified(userId: string, value: boolean) {

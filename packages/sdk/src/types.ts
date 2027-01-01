@@ -1,4 +1,4 @@
-import type { Attachment, ConversationDetail } from "@whispr/protocol"
+import type { Attachment, ConversationDetail, PublicUser } from "@whispr/protocol"
 
 export type MessageStatus = "sending" | "retrying" | "sent" | "failed"
 
@@ -55,6 +55,37 @@ export interface Conversation {
   left: boolean
 }
 
+export interface MailPerson {
+  /** Only people on Whispr have one. */
+  id?: string
+  name: string
+  /** A username, or an email address when they aren't on Whispr. */
+  address: string
+}
+export interface Mail {
+  id: string
+  /** The id of the first mail in it. */
+  thread: string
+  from: MailPerson
+  to: MailPerson[]
+  /** I sent it, from any of my devices. */
+  mine: boolean
+  /** Ordinary email. It was readable until the server sealed it, and its sender isn't proven. */
+  outside: boolean
+  subject: string
+  text: string
+  at: number
+  read: boolean
+  files: { id: string; name: string; mime: string; size: number }[]
+  /** How later email from outside refers to this one. */
+  messageId?: string | undefined
+}
+export interface MailDraft {
+  to: PublicUser[]
+  subject: string
+  text: string
+}
+
 export type ClientEventMap = {
   /** Something in the conversation list changed. */
   conversations: undefined
@@ -65,6 +96,9 @@ export type ClientEventMap = {
   account: undefined
   contacts: undefined
   official: undefined
+  /** Mail was added, changed or removed. */
+  mail: undefined
+  "mail-arrived": Mail
   connection: "connecting" | "online" | "offline"
   /** Another of my devices sent its history here. */
   "history-arrived": { added: number; missing: number }

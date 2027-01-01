@@ -32,6 +32,7 @@ export type ServerEvent =
   | { t: "account" }
   | { t: "contacts" }
   | { t: "official" }
+  | { t: "mail" }
 
 export const closeCodes = {
   unauthorized: 4401,

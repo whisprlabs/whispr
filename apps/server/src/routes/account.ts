@@ -24,6 +24,7 @@ import { HttpError, isUniqueViolation, notFound } from "../errors.ts"
 import { announce, conversationAudience, privacyOf, publicUser } from "../people.ts"
 import { hashPassword, hashRecoveryCode, newRecoveryCode, verifyPassword } from "../secrets.ts"
 import { leaveConversation } from "./conversations.ts"
+import { mailSettings } from "./mail.ts"
 
 const { blobs, contacts, devices, keyPackages, members, recoveryCodes, sessions, users } = schema
 const badLogin = () => new HttpError(401, "unauthorized", "Wrong username or password")
@@ -46,6 +47,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
       deviceId,
       deviceApproved: device!.approvedAt !== null,
       recoveryCodesLeft: codes!.left,
+      mail: await mailSettings(ctx, userId),
     }
   }
 

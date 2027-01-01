@@ -242,6 +242,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.8
         version: 11.3.8
+      '@whispr/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@whispr/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -267,9 +270,6 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
-      '@whispr/crypto':
-        specifier: workspace:*
-        version: link:../../packages/crypto
       '@whispr/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -431,6 +431,9 @@ importers:
       '@whispr/protocol':
         specifier: workspace:*
         version: link:../protocol
+      postal-mime:
+        specifier: 4.3.1
+        version: 4.3.1
 
 packages:
 
@@ -3123,6 +3126,10 @@ packages:
     resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
     engines: {node: '>=20'}
     hasBin: true
+
+  postal-mime@4.3.1:
+    resolution: {integrity: sha512-O254tjdWcKUUEtZ6M0/PlXnxIoPMjDMfOnxiKS6Ag8/BPqPQUFuZ7O6HJRG8/0fItz6pZH5pwL/2w28osfe2fQ==}
+    engines: {node: '>=20'}
 
   postcss@8.5.35:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
@@ -6048,6 +6055,8 @@ snapshots:
   playwright@1.66.1:
     dependencies:
       playwright-core: 1.66.1
+
+  postal-mime@4.3.1: {}
 
   postcss@8.5.35:
     dependencies:

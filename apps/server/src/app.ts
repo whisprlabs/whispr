@@ -20,6 +20,7 @@ import { accountRoutes } from "./routes/account.ts"
 import { adminRoutes } from "./routes/admin.ts"
 import { blobRoutes } from "./routes/blobs.ts"
 import { conversationRoutes } from "./routes/conversations.ts"
+import { mailRoutes, outsideMail } from "./routes/mail.ts"
 import { messageRoutes } from "./routes/messages.ts"
 import { peopleRoutes } from "./routes/people.ts"
 import { RateLimiter, memoryState, redisState } from "./shared-state.ts"
@@ -154,6 +155,7 @@ export async function buildApp(config: Config, logStream?: Writable) {
         messageRoutes(api, ctx)
         blobRoutes(api, ctx)
         adminRoutes(api, ctx)
+        mailRoutes(api, ctx)
       }
       if (config.ROLES.includes("gateway")) gateway.register(api)
       api.setNotFoundHandler(() => {
@@ -162,6 +164,8 @@ export async function buildApp(config: Config, logStream?: Writable) {
     },
     { prefix: "/api/v1" },
   )
+
+  if (config.ROLES.includes("api")) await app.register((scope) => outsideMail(scope, ctx))
 
   if (config.WEB_DIR && existsSync(config.WEB_DIR)) {
     const home = readFileSync(join(config.WEB_DIR, "index.html"), "utf8").replace(
