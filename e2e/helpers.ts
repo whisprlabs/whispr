@@ -5,7 +5,9 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test"
+import { readFileSync } from "node:fs"
 import { codeAt } from "../apps/server/src/two-step.ts"
+import { connect as database } from "../packages/database/src/index.ts"
 
 export const PASSWORD = "correct horse battery"
 let count = 0
@@ -44,6 +46,15 @@ export async function signUp(
   await page.getByRole("button", { name: "I've saved them" }).click()
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible()
   return { page, username, name }
+}
+
+/** Gives the badge that mail needs, as an admin would. */
+export async function verify(...people: Person[]) {
+  const { pool } = database(readFileSync(".data/e2e/database-url", "utf8"))
+  const names = people.map(({ username }) => username)
+  await pool.query("update users set verified = true where username = any($1)", [names])
+  await pool.end()
+  await Promise.all(people.map(({ page }) => page.reload()))
 }
 
 /** A code is worked out just after its box appears, so reading at once can find it empty. */

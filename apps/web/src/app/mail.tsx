@@ -1,21 +1,12 @@
 import { limits, type Me } from "@whispr/protocol"
 import type { Mail } from "@whispr/sdk"
 import { useQuery } from "@tanstack/react-query"
-import {
-  ArrowLeft,
-  Ban,
-  Download,
-  EllipsisVertical,
-  Flag,
-  Lock,
-  LockOpen,
-  Send,
-} from "lucide-react"
+import { ArrowLeft, Ban, Download, EllipsisVertical, Flag, Send } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
 import { exact, fileSize } from "../lib/format.ts"
-import { mailPeople, othersIn, replies, type MailThread } from "../lib/mail.ts"
+import { answerTo, mailPeople, othersIn, replies, type MailThread } from "../lib/mail.ts"
 import { download, toObjectUrl } from "../lib/media.ts"
 import { linkText } from "../lib/rich-text.tsx"
 import { Avatar } from "../ui/avatar.tsx"
@@ -23,7 +14,7 @@ import { Badges } from "../ui/badges.tsx"
 import { Button, ErrorNote, IconButton, Menu, type MenuItem } from "../ui/kit.tsx"
 import { ReportDialog } from "./dialogs.tsx"
 import { Confirm } from "./info.tsx"
-import { useMailFiles } from "./mail-compose.tsx"
+import { Encryption, useMailFiles } from "./mail-compose.tsx"
 import { mailMenu } from "./mail-list.tsx"
 
 export function MailRoute({ me }: { me: Me }) {
@@ -64,6 +55,16 @@ function Thread({ thread, me }: { thread: MailThread; me: Me }) {
     if (mails.length > 1) void newest.current?.scrollIntoView()
   }, [mails.length])
 
+  const cannot = !me.verified
+    ? "Answering is for verified accounts."
+    : (last.outside ? answerTo(thread) : othersIn(thread, me.id)).length === 0
+      ? "There's nobody here to answer."
+      : last.outside && !me.mail?.sends
+        ? "This server can't send normal email, so you can't answer."
+        : last.outside && me.mail!.addresses.length === 0
+          ? "Turn on your address in Settings, Mail to answer."
+          : undefined
+
   const items: MenuItem[] = [
     ...mailMenu(thread, () => void navigate("/mail")),
     ...(user
@@ -95,16 +96,7 @@ function Thread({ thread, me }: { thread: MailThread; me: Me }) {
         <div className="min-w-0 flex-1">
           <h2 className="line-clamp-2 font-semibold [overflow-wrap:anywhere]">{subject}</h2>
           <p className="flex items-center gap-1.5 text-xs text-muted">
-            {last.outside ? (
-              <>
-                <LockOpen className="size-3 shrink-0" aria-hidden="true" /> Normal email, not
-                end-to-end encrypted
-              </>
-            ) : (
-              <>
-                <Lock className="size-3 shrink-0" aria-hidden="true" /> End-to-end encrypted
-              </>
-            )}
+            <Encryption outside={last.outside} />
           </p>
         </div>
         <Menu items={items}>
@@ -127,14 +119,14 @@ function Thread({ thread, me }: { thread: MailThread; me: Me }) {
         </ol>
       </div>
       <footer className="border-t pb-[env(safe-area-inset-bottom)]">
-        {last.outside ? (
-          <p className="max-w-3xl px-4 py-3 text-sm text-muted md:px-5">
-            The services that carried this email could read it, and so could this server until it
-            was locked to your devices. The name on an email can be faked. You can't answer normal
-            email from Whispr.
+        {last.outside && (
+          <p className="max-w-3xl px-4 pt-3 pb-1 text-sm text-muted md:px-5">
+            The services that carry normal email can read it, and so can this server while it passes
+            through. The name on an email can be faked.
           </p>
-        ) : othersIn(thread, me.id).length === 0 ? (
-          <p className="p-4 text-center text-sm text-muted">There's nobody here to answer.</p>
+        )}
+        {cannot ? (
+          <p className="max-w-3xl px-4 py-3 text-sm text-muted md:px-5">{cannot}</p>
         ) : (
           <Reply thread={thread} me={me} />
         )}
@@ -222,7 +214,6 @@ function Letter({
             <li key={file.id} className="max-w-full">
               <Button
                 className="max-w-full max-md:min-h-11"
-                aria-label={`Save ${file.name}`}
                 onClick={() =>
                   void attempt(async () =>
                     download(
@@ -233,6 +224,7 @@ function Letter({
                 }
               >
                 <Download className="size-4 shrink-0" aria-hidden="true" />
+                <span className="sr-only">Save </span>
                 <span className="truncate">{file.name}</span>
                 <span className="shrink-0 text-xs text-muted">{fileSize(file.size)}</span>
               </Button>
@@ -251,8 +243,12 @@ function Reply({ thread, me }: { thread: MailThread; me: Me }) {
   const { files, clear, button, list } = useMailFiles()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const id = useMemo(() => crypto.randomUUID(), [text, files])
-  const others =
-    thread.last.from.id === me.id ? thread.last.to : [thread.last.from, ...thread.last.to]
+  const { outside, mine, from, to: sentTo } = thread.last
+  const others = mine ? sentTo : [from, ...sentTo]
+  // The address itself: where an answer really goes can differ from who it says it's from.
+  const names = outside
+    ? answerTo(thread).join(", ")
+    : mailPeople(others.filter((person) => person.id !== me.id))
   const write = (value: string) => {
     setText(value)
     replies.set(thread.id, value)
@@ -261,17 +257,20 @@ function Reply({ thread, me }: { thread: MailThread; me: Me }) {
     setBusy(true)
     setError(undefined)
     try {
-      const to = await client.mail.people(othersIn(thread, me.id))
       const { subject } = thread.mails[0]!
       const again = !subject || /^re:/i.test(subject) ? subject : `Re: ${subject}`
-      await client.mail.send({
+      const mail = {
         id,
-        to,
         subject: again.slice(0, limits.subjectChars),
         text: text.trim(),
         files,
         thread: thread.id,
-      })
+      }
+      if (outside) await client.mail.sendEmail({ ...mail, to: answerTo(thread) })
+      else {
+        const to = await client.mail.people(othersIn(thread, me.id))
+        await client.mail.send({ ...mail, to })
+      }
       write("")
       clear()
     } catch (cause) {
@@ -293,12 +292,12 @@ function Reply({ thread, me }: { thread: MailThread; me: Me }) {
         {button}
         <textarea
           aria-label="Reply"
-          placeholder={`Reply to ${mailPeople(others.filter((person) => person.id !== me.id))}`}
+          placeholder={`Reply to ${names}`}
           value={text}
           rows={text.includes("\n") || text.length > 80 ? 6 : 1}
           maxLength={limits.mailChars}
           onChange={(event) => write(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 resize-none rounded-lg border bg-surface px-3 py-2.5 text-base transition-colors placeholder:text-muted hover:border-muted/50 focus:border-muted md:text-sm"
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-lg border bg-surface px-3 py-2.5 text-base transition-colors placeholder:whitespace-nowrap placeholder:text-muted hover:border-muted/50 focus:border-muted md:text-sm"
         />
         <Button
           type="submit"

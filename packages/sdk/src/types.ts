@@ -79,9 +79,13 @@ export interface Mail {
   files: { id: string; name: string; mime: string; size: number }[]
   /** How later email from outside refers to this one. */
   messageId?: string | undefined
+  /** Where its sender wants answers, when that isn't the address it came from. */
+  replyTo?: string | undefined
 }
 export interface MailDraft {
   to: PublicUser[]
+  /** Addresses outside Whispr. */
+  emails?: string[]
   subject: string
   text: string
 }

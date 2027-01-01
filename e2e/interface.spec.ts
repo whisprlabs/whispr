@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
-import { connect, said, signUp, watch, write } from "./helpers.ts"
+import { connect, said, signUp, verify, watch, write } from "./helpers.ts"
 
 const phone = { viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true }
 
@@ -85,6 +85,7 @@ for (const theme of ["dark", "light", "amoled"]) {
       signUp(browser, "Mika", options),
       signUp(browser, "Ren"),
     ])
+    await verify(mika, ren)
     const { page } = mika
     const back = async () => {
       const button = page.getByRole("button", { name: "Back to conversations" })

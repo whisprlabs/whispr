@@ -52,7 +52,7 @@ Without that folder, the page says that your server doesn't offer the apps.
 
 ## Receive normal email
 
-Mail between people on your server needs no setup. To let normal email in as well, something has to accept it for your domain. This uses Cloudflare Email Routing, so your server doesn't need a mail port. People turn on their own address in Settings, and until they do, mail to them is refused.
+Mail is for accounts with the verified badge, which an admin gives in the admin page. Between people on your server it needs no other setup. To let normal email in as well, something has to accept it for your domain. This uses Cloudflare Email Routing, so your server doesn't need a mail port. People turn on their own address in Settings, and until they do, mail to them is refused.
 
 Only do this on a domain that doesn't have email yet, because it replaces where the domain's email goes. Cloudflare can only catch every address on a whole domain such as `example.org`, not on a subdomain.
 
@@ -62,9 +62,27 @@ Only do this on a domain that doesn't have email yet, because it replaces where 
 4. Under its routing rules, set the catch-all address to send to that Worker.
 5. Turn on your own address in Settings, Mail, and write to it from another email account.
 
-Names such as `admin` and `postmaster` can't be used as addresses, because owning them can be used to get certificates for your domain. Cloudflare can read this email while passing it on, and so can your server until it has encrypted it. Sending email to the outside isn't supported.
+Names such as `admin` and `postmaster` can't be used as addresses, because owning them can be used to get certificates for your domain. Cloudflare can read this email while passing it on, and so can your server until it has encrypted it.
 
 Anything else that receives email can do the Worker's job: `POST` the raw message to `/mail/outside` with the headers the Worker sends. `200` means stored, `404` and `413` are final, and everything else means try again later.
+
+### Send normal email
+
+The same Worker can send. Do the steps above first.
+
+1. In Cloudflare, turn on Email Sending for the domain and let it add its DNS records.
+2. Give the Worker a `send_email` binding named `EMAIL`, and use the current [`worker.js`](infrastructure/mail/worker.js). Turn on its `workers.dev` address or give it a route.
+3. Put that address in `.env` as `MAIL_SEND_URL`, then run the `up -d` command again.
+
+On the free plan, Cloudflare only delivers to addresses you confirmed in its dashboard. Writing to anyone else needs the [paid Workers plan](https://developers.cloudflare.com/email-service/platform/pricing/). Until then people are told that the server can't write to that address yet.
+
+Each person can write to 50 addresses a day. Only verified accounts can send, but your domain's reputation is still in their hands, so give the badge to people you trust.
+
+Anything else that sends email can do this too: it gets a `POST` with `MAIL_SECRET` as the bearer token and the mail as JSON, in the form of [`Email`](apps/server/src/email.ts), and answers `{"messageId": "..."}`.
+
+### An address that shows only mail
+
+Point a second address such as `mail.example.org` at the same server and set `MAIL_ORIGIN=https://mail.example.org`. It opens the inbox and nothing else. Browsers treat it as a separate place, so people sign in there as a new device and approve it. Passkeys made on `example.org` work on `mail.example.org` too.
 
 ## Move to another address
 
@@ -94,6 +112,8 @@ People who use a browser sign in at the new address and compare the code. Then t
 | `REDIS_URL`                  | none                 | Shares events and presence between processes. Rate limits count per process     |
 | `RATE_LIMIT_SCALE`           | `1`                  | Multiplies all limits. For load tests                                           |
 | `MAIL_DOMAIN`, `MAIL_SECRET` | none                 | Receive normal email. Set both or neither. The secret needs 32 characters       |
+| `MAIL_SEND_URL`              | none                 | Where to hand over email to send. Without it, none goes out                     |
+| `MAIL_ORIGIN`                | none                 | A second address that shows only mail                                           |
 | `LOG_LEVEL`                  | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                    |
 
 Files are on local disk, so every `api` process must share that folder.

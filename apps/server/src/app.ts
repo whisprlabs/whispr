@@ -8,7 +8,12 @@ import websocket from "@fastify/websocket"
 import { connect, migrateDatabase } from "@whispr/database"
 import { APP_ORIGIN, SESSION_HEADER, type ApiErrorBody } from "@whispr/protocol"
 import { sql } from "drizzle-orm"
-import Fastify, { LogController, type FastifyError, type FastifyReply } from "fastify"
+import Fastify, {
+  LogController,
+  type FastifyError,
+  type FastifyReply,
+  type FastifyRequest,
+} from "fastify"
 import { ZodError } from "zod"
 import { authenticate, fromApp } from "./auth.ts"
 import { BlobStore } from "./blob-store.ts"
@@ -139,7 +144,8 @@ export async function buildApp(config: Config, logStream?: Writable) {
         const upgrade = request.headers.upgrade !== undefined
         if (request.method !== "GET" || upgrade) {
           const from = request.headers.origin
-          const ours = from && (from === config.ORIGIN || from === config.OLD_ORIGIN)
+          const { ORIGIN, OLD_ORIGIN, MAIL_ORIGIN } = config
+          const ours = from && [ORIGIN, OLD_ORIGIN, MAIL_ORIGIN].includes(from)
           if (!ours && !fromApp(request)) {
             throw new HttpError(403, "forbidden", "Request came from another site")
           }
@@ -176,7 +182,23 @@ export async function buildApp(config: Config, logStream?: Writable) {
     )
     const sendHome = (reply: FastifyReply) =>
       reply.type("text/html; charset=utf-8").header("cache-control", "no-cache").send(home)
-    for (const path of ["/", "/index.html"]) app.get(path, (_request, reply) => sendHome(reply))
+    const mailHost = config.MAIL_ORIGIN && new URL(config.MAIL_ORIGIN).host
+    const onlyMail = ({ headers }: FastifyRequest) => !!mailHost && headers.host === mailHost
+    app.addHook("onRequest", async (request, reply) => {
+      if (request.method !== "GET") return
+      // Each address keeps to its own pages, and sends people to the other one for the rest.
+      const [, page] = /^\/(app|admin|mail)(?:[/?]|$)/.exec(request.url) ?? []
+      if (onlyMail(request)) {
+        if (page && page !== "mail") return reply.redirect(config.ORIGIN + request.url)
+      } else if (page === "mail") {
+        return reply.redirect(config.MAIL_ORIGIN ?? "/app/mail")
+      }
+    })
+    for (const path of ["/", "/index.html"]) {
+      app.get(path, (request, reply) =>
+        onlyMail(request) ? reply.sendFile("mail/index.html") : sendHome(reply),
+      )
+    }
     await app.register(serveStatic, {
       root: config.WEB_DIR,
       cacheControl: false,
@@ -191,6 +213,11 @@ export async function buildApp(config: Config, logStream?: Writable) {
     app.setNotFoundHandler((request, reply) => {
       const path = request.url.split("?")[0]!
       if (request.method !== "GET" || /\.\w+$/.test(path)) throw notFound()
+      if (onlyMail(request)) {
+        return /^\/(mail|settings)(\/|$)/.test(path)
+          ? reply.sendFile("mail/index.html")
+          : reply.redirect(config.ORIGIN + request.url)
+      }
       // Each single-page app owns the paths beneath it.
       const page = /^\/(app|admin)(\/|$)/.exec(path)?.[1]
       if (page) return reply.sendFile(`${page}/index.html`)

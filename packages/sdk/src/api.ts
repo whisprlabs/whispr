@@ -9,6 +9,7 @@ import type {
   ConversationDetail,
   CreateConversationBody,
   Device,
+  EmailBody,
   MailEnvelope,
   MailRoster,
   MailSettings,
@@ -201,6 +202,8 @@ export class Api {
   setMailAddress = (on: boolean) => this.#json<MailSettings>("PUT", "/mail/address", { on })
   mailBody = async (id: string) =>
     new Uint8Array(await (await this.#request("GET", `/mail/${id}`)).arrayBuffer())
+  /** To normal addresses, readable for the server. */
+  sendEmail = (body: EmailBody) => this.#json<{ messageId: string }>("POST", "/mail/email", body)
   async sendMail(envelope: MailEnvelope, sealed: Uint8Array): Promise<{ at: string }> {
     const head = new TextEncoder().encode(JSON.stringify(envelope))
     const body = new Uint8Array(4 + head.length + sealed.length)

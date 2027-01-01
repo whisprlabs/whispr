@@ -15,13 +15,19 @@ import { HttpError, isUniqueViolation } from "./errors.ts"
 const { passkeyChallenges, passkeys, users } = schema
 const TIMEOUT = 5 * 60_000
 
-/** A passkey belongs to one web address, so it counts only for the one the request came from. */
-function siteOf(request: FastifyRequest) {
+/**
+ * A passkey belongs to one web address, so it counts only for the one the request came from.
+ * Browsers let mail.example.org use the ones of example.org, so those two share theirs.
+ */
+function siteOf({ config }: Context, request: FastifyRequest) {
   const { origin } = request.headers
   if (!origin || fromApp(request)) {
     throw new HttpError(400, "bad_request", "Passkeys only work in a browser")
   }
-  return { origin, site: new URL(origin).hostname }
+  const { hostname } = new URL(origin)
+  const main = new URL(config.ORIGIN).hostname
+  const shared = origin === config.MAIL_ORIGIN && hostname.endsWith(`.${main}`)
+  return { origin, site: shared ? main : hostname }
 }
 
 async function remember({ db }: Context, challenge: string, userId: string | null) {
@@ -53,7 +59,7 @@ export async function setupOptions(ctx: Context, request: FastifyRequest, auth: 
   }
   const options = await generateRegistrationOptions({
     rpName: "Whispr",
-    rpID: siteOf(request).site,
+    rpID: siteOf(ctx, request).site,
     userID: Uint8Array.from(Buffer.from(auth.userId.replaceAll("-", ""), "hex")),
     userName: auth.username,
     userDisplayName: auth.username,
@@ -73,7 +79,7 @@ export async function savePasskey(
   name: string,
   passkey: NewPasskey,
 ) {
-  const { origin, site } = siteOf(request)
+  const { origin, site } = siteOf(ctx, request)
   const result = await verifyRegistrationResponse({
     response: { ...passkey, clientExtensionResults: {} },
     expectedChallenge: spend(ctx, userId),
@@ -104,7 +110,7 @@ export async function savePasskey(
 
 export async function signInOptions(ctx: Context, request: FastifyRequest) {
   const options = await generateAuthenticationOptions({
-    rpID: siteOf(request).site,
+    rpID: siteOf(ctx, request).site,
     timeout: TIMEOUT,
     userVerification: "required",
   })
@@ -114,7 +120,7 @@ export async function signInOptions(ctx: Context, request: FastifyRequest) {
 
 /** The account a passkey opens. Throws unless the signature, address and challenge all hold. */
 export async function ownerOf(ctx: Context, request: FastifyRequest, passkey: UsedPasskey) {
-  const { origin, site } = siteOf(request)
+  const { origin, site } = siteOf(ctx, request)
   const [found] = await ctx.db
     .select({ key: passkeys, user: users })
     .from(passkeys)

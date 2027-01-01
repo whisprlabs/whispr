@@ -48,6 +48,7 @@ Everything is under `/api/v1`. Bodies are JSON unless noted. Errors look like th
 | `POST /mail/roster`                                                | The devices, with keys, that a mail to these people has to be sealed to                                                            |
 | `POST /mail`                                                       | Send. Four bytes of length, the envelope as JSON, then the sealed mail. `409 roster_changed` means fetch the roster and seal again |
 | `GET /mail`, `GET`, `DELETE /mail/:id`                             | What waits for this device, its bytes, and saying that they are stored                                                             |
+| `POST /mail/email`                                                 | Send normal email, readable for the server. Repeating the same `id` within an hour doesn't send it again                           |
 | `PUT /mail/address`                                                | Turn my address for normal email on or off                                                                                         |
 
 `GET /healthz` says the process is up. `GET /readyz` also checks the database.
@@ -60,4 +61,4 @@ Connect to `/api/v1/ws` and send `{"t":"hello","v":1}`. After `ready`, send `pin
 
 An MLS `PrivateMessage` whose payload is the JSON in [`content.ts`](../../packages/protocol/src/content.ts). Check permissions yourself against the MLS sender, because the server can't.
 
-Mail doesn't use MLS. What is inside one is described in [`packages/crypto/src/mail.ts`](../../packages/crypto/src/mail.ts) and [`mail.ts`](../../packages/protocol/src/mail.ts). Check the signature against the key you pinned for the sending device, and that the mail was meant for you.
+Mail needs the verified badge, for writing and for being written to. It doesn't use MLS. What is inside one is described in [`packages/crypto/src/mail.ts`](../../packages/crypto/src/mail.ts) and [`mail.ts`](../../packages/protocol/src/mail.ts). Check the signature against the key you pinned for the sending device, and that the mail was meant for you.

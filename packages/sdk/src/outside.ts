@@ -3,11 +3,13 @@ import type { Address } from "postal-mime"
 
 export interface OutsideMail {
   from: { name: string; address: string }
+  replyTo: string | undefined
   subject: string
   text: string
   files: { name: string; mime: string; data: Uint8Array }[]
-  /** Ids from the headers: its own first, then the mails it answers. */
-  ids: string[]
+  messageId: string | undefined
+  /** The mails it answers. */
+  answers: string[]
 }
 
 const clean = (value: string | undefined, most: number) =>
@@ -16,6 +18,7 @@ const clean = (value: string | undefined, most: number) =>
     .replace(/[\p{Cc}\p{Cf}]+/gu, " ")
     .trim()
     .slice(0, most)
+const idsIn = (header: string | undefined) => header?.match(/<[^<>\s]{1,298}>/g) ?? []
 const first = (address: Address | undefined) => (address?.group ? address.group[0] : address)
 
 export const loadParser = async () => (await import("postal-mime")).default
@@ -27,6 +30,7 @@ export async function readOutside(
 ): Promise<OutsideMail> {
   const mail = await (await loadParser()).parse(raw)
   const from = first(mail.from)
+  const replyTo = clean(first(mail.replyTo?.[0])?.address, 254)
   const text = (mail.text?.trim() ? mail.text : mail.html ? readHtml(mail.html) : "").trim()
   const files = mail.attachments.map(({ filename, mimeType, content }, index) => ({
     name: clean(filename ?? undefined, 200) || `file ${index + 1}`,
@@ -46,11 +50,11 @@ export async function readOutside(
       name: clean(from?.name, 100),
       address: clean(from?.address, 254) || "unknown sender",
     },
+    replyTo: replyTo && replyTo !== from?.address ? replyTo : undefined,
     subject: clean(mail.subject, limits.subjectChars),
     text: text.slice(0, limits.mailChars),
     files,
-    ids: [mail.messageId, mail.inReplyTo, mail.references].flatMap(
-      (header) => header?.match(/<[^<>\s]+>/g) ?? [],
-    ),
+    messageId: idsIn(mail.messageId)[0],
+    answers: [...idsIn(mail.inReplyTo), ...idsIn(mail.references)],
   }
 }

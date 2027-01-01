@@ -236,7 +236,7 @@ function actionsFor(
     api.adminModerate(user.id, { ...body, reason, password })
   const badge = (name: "verified" | "staff", label: string): Action => ({
     title: `${user[name] ? "Remove" : "Give"} the ${label} badge?`,
-    description: `Everyone sees badges next to the name of ${at}. They give no extra rights.`,
+    description: `Everyone sees badges next to the name of ${at}. ${name === "verified" ? "This one also gives them Whispr Mail." : "This one gives no extra rights."}`,
     label: `${user[name] ? "Remove" : "Give"} ${label} badge`,
     harmless: !user[name],
     run: moderate({

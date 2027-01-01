@@ -32,12 +32,15 @@ await postgres.createDatabase("whispr").catch((error: Error) => {
 const env = {
   DATABASE_URL: postgres.url("whispr"),
   ORIGIN: built ? "http://localhost:4610" : "http://localhost:4601",
+  MAIL_ORIGIN: built ? "http://mail.localhost:4610" : "http://mail.localhost:4601",
   PORT: built ? "4610" : "4600",
   ...(built && { WEB_DIR: join(root, "apps/web/dist"), RATE_LIMIT_SCALE: "100" }),
   BLOB_DIR: join(data, "blobs"),
   LOG_LEVEL: "warn",
   MAIL_DOMAIN: "mail.localhost",
   MAIL_SECRET: "only-for-trying-whispr-on-this-computer",
+  // Nothing listens there unless you, or a browser test, start something that does.
+  MAIL_SEND_URL: "http://127.0.0.1:4611",
   ...process.env,
 }
 // The browser tests promote an administrator, which only the command line can do.
@@ -47,7 +50,9 @@ const node = (args: string[], cwd: string) =>
 const watch = built ? [] : ["--watch-path=src", "--watch-preserve-output"]
 const children = [node([...watch, "src/main.ts"], join(root, "apps/server"))]
 if (!built) children.push(node(["node_modules/vite/bin/vite.js"], join(root, "apps/web")))
-console.log(`\n  Whispr      ${env.ORIGIN}\n  Database    ${env.DATABASE_URL}\n`)
+console.log(
+  `\n  Whispr      ${env.ORIGIN}\n  Mail        ${env.MAIL_ORIGIN}\n  Database    ${env.DATABASE_URL}\n`,
+)
 
 let stopping = false
 async function stop(code: number) {

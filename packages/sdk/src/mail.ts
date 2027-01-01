@@ -1,5 +1,6 @@
 import {
   CryptoError,
+  bytesToBase64,
   createMailKey,
   isMailKeyOf,
   openMail,
@@ -31,6 +32,10 @@ export interface OutgoingMail {
   /** The thread it answers. */
   thread?: string | undefined
 }
+/** To people outside Whispr. Everyone who carries it can read it. */
+export interface OutgoingEmail extends Omit<OutgoingMail, "to"> {
+  to: string[]
+}
 interface Host {
   api: Api
   store: Store
@@ -43,10 +48,13 @@ interface Host {
   readHtml: (html: string) => string
 }
 type Mark = Pick<Extract<MailContent, { t: "mark" }>, "ids" | "as">
+/** What my other devices still have to hear about: a mark, or an email I sent outside. */
+type News = Mark | { sent: string }
 type NewFile = { name: string; mime: string; data: Uint8Array }
 type Opened =
   { mail: Omit<Mail, "files">; files: NewFile[] } | { mark: Extract<MailContent, { t: "mark" }> }
 const ATTEMPTS = 3
+const SENT = { mine: true, read: true, outside: true }
 const MARGIN = 1000
 
 const person = ({ id, username, displayName }: PublicUser): MailPerson => ({
@@ -73,7 +81,7 @@ function unpack(data: Uint8Array): { content: MailContent; files: Uint8Array[] }
   const length = new DataView(data.buffer, data.byteOffset).getUint32(0, true)
   let at = 4 + length
   const content = mailContent.parse(JSON.parse(new TextDecoder().decode(data.subarray(4, at))))
-  const sizes = content.t === "mail" ? content.files.map((file) => file.size) : []
+  const sizes = content.t === "mark" ? [] : content.files.map((file) => file.size)
   const files = sizes.map((size) => data.slice(at, (at += size)))
   if (at !== data.length) throw new CryptoError("Mail is not as long as it says")
   return { content, files }
@@ -150,18 +158,21 @@ export class Mailbox {
   async #tellOthers() {
     const { store } = this.#host
     for (;;) {
-      const [next] = (await store.get<Mark[]>("mail-marks")) ?? []
+      const [next] = (await store.get<News[]>("mail-marks")) ?? []
       if (!next) return
-      const content: MailContent = { t: "mark", from: this.#from(), ...next }
-      await this.#deliver(crypto.randomUUID(), [], pack(content))
+      if ("sent" in next) await this.#copy(next.sent)
+      else {
+        const content: MailContent = { t: "mark", from: this.#from(), ...next }
+        await this.#deliver(crypto.randomUUID(), [], pack(content))
+      }
       await this.#changeMarks((marks) => marks.slice(1))
     }
   }
   /** One at a time, because a mark can be added while another one is being sent. */
-  #changeMarks(change: (marks: Mark[]) => Mark[]) {
+  #changeMarks(change: (marks: News[]) => News[]) {
     const { store } = this.#host
     const run = this.#marking.then(async () => {
-      const marks = change((await store.get<Mark[]>("mail-marks")) ?? [])
+      const marks = change((await store.get<News[]>("mail-marks")) ?? [])
       await store.write({ set: { "mail-marks": marks } })
     })
     this.#marking = run.catch(() => undefined)
@@ -195,7 +206,9 @@ export class Mailbox {
     }
     // Not caught: the server keeps a mail until it is safely stored here.
     if ("mark" in opened) await this.#mark(opened.mark)
-    else await this.#save(opened.mail, opened.files, !opened.mail.mine)
+    // An email of mine has its own id, so it's only now clear that it is here already.
+    else if (!this.all.has(opened.mail.id))
+      await this.#save(opened.mail, opened.files, !opened.mail.mine)
   }
 
   async #open(item: WaitingMail, data: Uint8Array): Promise<Opened> {
@@ -209,10 +222,8 @@ export class Mailbox {
     const packed = await openMail(deviceId, key, item.id, item.sealedKey, data, signer)
 
     if (!from) {
-      const { ids, files, ...rest } = await readOutside(packed, readHtml)
-      const earlier = [...this.all.values()].find(
-        (mail) => mail.outside && mail.messageId && ids.includes(mail.messageId),
-      )
+      const { answers, files, ...rest } = await readOutside(packed, readHtml)
+      const earlier = this.#answered(answers, rest)
       const mail = {
         ...base,
         ...rest,
@@ -221,7 +232,6 @@ export class Mailbox {
         read: false,
         outside: true,
         thread: earlier?.thread ?? item.id,
-        messageId: ids[0],
       }
       return { mail, files }
     }
@@ -235,6 +245,13 @@ export class Mailbox {
     if (content.t === "mark") {
       if (!mine) throw new CryptoError("Only my own devices can mark my mail")
       return { mark: content }
+    }
+    if (content.t === "email") {
+      if (!mine) throw new CryptoError("Only my own devices can say what I sent")
+      const { id, at, thread, messageId, subject, text } = content
+      const to = content.to.map((address) => ({ name: "", address }))
+      const mail = { ...SENT, id, at, thread, messageId, subject, text, from: person(me()), to }
+      return { mail, files: content.files.map((file, i) => ({ ...file, data: files[i]! })) }
     }
     // Without this, someone could pass a mail on and it would look like it was sent to me.
     if (!mine && !content.to.some((to) => to.id === me().id)) {
@@ -257,6 +274,26 @@ export class Mailbox {
       })),
     }
     return { mail, files: content.files.map((file, index) => ({ ...file, data: files[index]! })) }
+  }
+
+  /** The email from outside, or to there, that this one answers. */
+  #answered(ids: string[], { from, subject }: Pick<Mail, "from" | "subject">) {
+    const outside = [...this.all.values()].filter((mail) => mail.outside)
+    const bare = (text: string) => text.replace(/^((re|aw|sv|antw)\s*:\s*)+/i, "").trim()
+    return (
+      outside.find((mail) => mail.messageId && ids.includes(mail.messageId)) ??
+      // Services may replace the id of what I sent. Then it's the last mail to them called that.
+      (bare(subject) !== subject.trim()
+        ? outside
+            .toSorted((a, b) => b.at - a.at)
+            .find(
+              (mail) =>
+                mail.mine &&
+                bare(mail.subject) === bare(subject) &&
+                mail.to.some((to) => to.address.toLowerCase() === from.address.toLowerCase()),
+            )
+        : undefined)
+    )
   }
 
   #unreadable = ({ id, at, from }: WaitingMail): Omit<Mail, "files"> => ({
@@ -343,6 +380,65 @@ export class Mailbox {
       files,
       false,
     )
+  }
+
+  /** Sends a normal email. Only its copies on my devices are encrypted. */
+  async sendEmail({ id, to, subject, text, files, thread }: OutgoingEmail) {
+    if (files.reduce((sum, file) => sum + file.data.length, 0) > limits.emailBytes) {
+      throw new Error("The files in an email can be 18 MB together")
+    }
+    const answers = [...this.all.values()]
+      .filter((mail) => thread && mail.thread === thread)
+      .sort((a, b) => a.at - b.at)
+      .flatMap((mail) => mail.messageId ?? [])
+      .slice(-50)
+    const { messageId } = await this.#host.api.sendEmail({
+      id,
+      to,
+      subject,
+      text,
+      files: files.map(({ name, mime, data }) => ({ name, mime, data: bytesToBase64(data) })),
+      answers,
+    })
+    await this.#save(
+      {
+        ...SENT,
+        id,
+        at: Date.now(),
+        thread: thread ?? id,
+        messageId,
+        from: person(this.#host.me()),
+        to: to.map((address) => ({ name: "", address })),
+        subject,
+        text,
+      },
+      files,
+      false,
+    )
+    // It's out. My other devices not hearing of it yet must not look like it failed.
+    await this.#changeMarks((marks) => [...marks, { sent: id }])
+    void this.sync().catch(() => undefined)
+  }
+
+  async #copy(id: string) {
+    const mail = this.all.get(id)
+    // Deleted before the others heard of it, which they then don't have to.
+    if (!mail?.messageId) return
+    const { at, thread, messageId, subject, text } = mail
+    const content: MailContent = {
+      t: "email",
+      from: this.#from(),
+      id,
+      at,
+      to: mail.to.map((to) => to.address),
+      thread,
+      messageId,
+      subject,
+      text,
+      files: mail.files.map(({ name, mime, size }) => ({ name, mime, size })),
+    }
+    const data = await Promise.all(mail.files.map((file) => this.openFile(file.id)))
+    await this.#deliver(crypto.randomUUID(), [], pack(content, data))
   }
 
   #from = () => {

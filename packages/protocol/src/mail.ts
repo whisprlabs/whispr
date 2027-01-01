@@ -22,8 +22,42 @@ export const mailEnvelope = z.object({
 })
 export type MailEnvelope = z.infer<typeof mailEnvelope>
 export const mailAddressBody = z.object({ on: z.boolean() })
+export const emailAddress = z.email("That isn't an email address").max(254)
+const messageId = z
+  .string()
+  .max(300)
+  .regex(/^<[^<>\s]+>$/)
+/** To normal addresses. The server can read this one, because it has to send it readable. */
+export const emailBody = z.object({
+  id: uuid,
+  to: z.array(emailAddress).min(1).max(limits.mailRecipients),
+  subject: z.string().max(limits.subjectChars),
+  text: z.string().max(limits.mailChars),
+  files: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(200),
+        mime: z.string().max(120),
+        data: z.base64(),
+      }),
+    )
+    .max(limits.mailFiles),
+  /** What it answers, oldest first. */
+  answers: z.array(messageId).max(50),
+})
+export type EmailBody = z.infer<typeof emailBody>
 
 const from = z.object({ userId: uuid, deviceId: uuid })
+/** In the order their bytes follow. */
+const files = z
+  .array(
+    z.object({
+      name: z.string().min(1).max(200),
+      mime: z.string().max(120),
+      size: z.int().min(0),
+    }),
+  )
+  .max(limits.mailFiles)
 /** What is inside, signed by the sending device. The server never sees this. */
 export const mailContent = z.discriminatedUnion("t", [
   z.object({
@@ -37,16 +71,20 @@ export const mailContent = z.discriminatedUnion("t", [
     thread: uuid,
     subject: z.string().max(limits.subjectChars),
     text: z.string().max(limits.mailChars),
-    /** In the order their bytes follow. */
-    files: z
-      .array(
-        z.object({
-          name: z.string().min(1).max(200),
-          mime: z.string().max(120),
-          size: z.int().min(0),
-        }),
-      )
-      .max(limits.mailFiles),
+    files,
+  }),
+  /** My other devices' copy of an email I sent outside. Only honoured from myself. */
+  z.object({
+    t: z.literal("email"),
+    from,
+    id: uuid,
+    at: z.number(),
+    to: z.array(emailAddress).min(1).max(limits.mailRecipients),
+    thread: uuid,
+    messageId,
+    subject: z.string().max(limits.subjectChars),
+    text: z.string().max(limits.mailChars),
+    files,
   }),
   /** One of my devices tells the others what I read or deleted. Only honoured from myself. */
   z.object({
@@ -78,4 +116,11 @@ export interface WaitingMail {
   from: { user: PublicUser | null; deviceId: string; signatureKey: string } | null
 }
 /** Null on servers that don't receive email. */
-export type MailSettings = { domain: string; addresses: string[] } | null
+export type MailSettings = {
+  domain: string
+  addresses: string[]
+  /** Whether it can write to normal addresses too. */
+  sends: boolean
+  /** The address that shows only mail, if there is one. */
+  site: string | null
+} | null

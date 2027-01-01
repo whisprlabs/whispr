@@ -57,11 +57,11 @@ const Features = () => (
         ],
         [
           "Mail",
-          "For longer things, with a subject, threads and files. Sent to usernames and end-to-end encrypted.",
+          "For verified accounts. Longer things, with a subject, threads and files, end-to-end encrypted between usernames.",
         ],
         [
           "Normal email, if you want it",
-          "If this server is set up for it, you can turn on an address that receives email from anywhere. That email isn't end-to-end encrypted, and is marked that way.",
+          "If this server is set up for it, a verified account can turn on an address that writes to and hears from any email service. That email isn't end-to-end encrypted, and is marked that way.",
         ],
         ["Files and photos", "Up to 25 MB each, encrypted before upload. Voice messages too."],
         [
@@ -91,7 +91,6 @@ const Features = () => (
     />
     <h2>Not built yet</h2>
     <ul>
-      <li>Sending to normal email addresses</li>
       <li>Voice and video calls</li>
       <li>Public channels, which would not be end-to-end encrypted and would say so</li>
       <li>iPhone, Mac and Linux apps</li>
@@ -158,7 +157,8 @@ const Security = () => (
       </li>
       <li>
         <strong>Normal email isn't end-to-end encrypted.</strong> Every service that carries it can
-        read it, and so can this server until it has encrypted it to your devices.
+        read it. So can this server: what arrives, until it has encrypted it to your devices, and
+        what you send, while it passes it on.
       </li>
       <li>
         <strong>The server sees who talks to whom, and when.</strong> Whispr isn't an anonymity
@@ -221,7 +221,7 @@ const Privacy = () => (
         ],
         [
           "Normal email",
-          "Only if you turn on an address. This server can read it while it arrives, encrypts it to your devices before storing it, and deletes it once they have it. The address itself is kept for good, so nobody else can get your email. After you delete your account it no longer points to you.",
+          "Only if you turn on an address. This server can read it while it arrives, encrypts it to your devices before storing it, and deletes it once they have it. What you send outside passes through its memory and isn't stored. The address itself is kept for good, so nobody else can get your email. After you delete your account it no longer points to you.",
         ],
         ["Reports", "What the person reporting wrote and chose to include."],
         [

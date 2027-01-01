@@ -4,6 +4,7 @@ import { StrictMode, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter } from "react-router"
 import { boot, queries, useApp } from "../lib/client.ts"
+import { isMail } from "../lib/platform.ts"
 import { applyPreferences } from "../lib/preferences.ts"
 import { Button, Spinner } from "../ui/kit.tsx"
 import { Wordmark } from "../ui/logo.tsx"
@@ -24,7 +25,7 @@ function Root() {
   if (phase === "loading") {
     return (
       <main className="grid min-h-dvh place-items-center">
-        <Spinner label="Opening Whispr" />
+        <Spinner label={isMail ? "Opening Whispr Mail" : "Opening Whispr"} />
       </main>
     )
   }
@@ -60,7 +61,7 @@ boot()
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
-      <BrowserRouter basename="/app">
+      <BrowserRouter basename={isMail ? "/" : "/app"}>
         <Root />
       </BrowserRouter>
     </QueryClientProvider>

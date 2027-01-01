@@ -5,7 +5,7 @@ import { attempt, client, enterApp, messageOf, toast, useApp } from "../lib/clie
 import { useFingerprint } from "../lib/fingerprint.ts"
 import { download } from "../lib/media.ts"
 import { canUsePasskeys, getPasskey } from "../lib/passkeys.ts"
-import { deviceName, isApp, site } from "../lib/platform.ts"
+import { deviceName, isApp, isMail, site } from "../lib/platform.ts"
 import { Button, Field } from "../ui/kit.tsx"
 import { Mark, Wordmark } from "../ui/logo.tsx"
 import { Voice } from "../ui/motion.tsx"
@@ -16,7 +16,7 @@ type Mode = "login" | "register" | "recover"
 
 export function AuthScreen() {
   const [mode, setMode] = useState<Mode>(
-    new URLSearchParams(location.search).has("new") ? "register" : "login",
+    !isMail && new URLSearchParams(location.search).has("new") ? "register" : "login",
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -73,7 +73,7 @@ export function AuthScreen() {
   }
 
   const copy = {
-    login: { title: "Sign in", action: "Sign in" },
+    login: { title: isMail ? "Sign in to your mail" : "Sign in", action: "Sign in" },
     register: { title: "Create your account", action: "Create account" },
     recover: { title: "Use a recovery code", action: "Reset password" },
   }[mode]
@@ -87,7 +87,10 @@ export function AuthScreen() {
         <h1 className="mb-1 text-xl font-semibold">{copy.title}</h1>
         <p className="mb-6 text-sm text-muted">
           {mode === "register" && "No email and no phone number. Just pick a name."}
-          {mode === "login" && "This device gets its own keys, separate from your others."}
+          {mode === "login" &&
+            (isMail
+              ? "Use your Whispr account. Whispr Mail is for verified accounts."
+              : "This device gets its own keys, separate from your others.")}
           {mode === "recover" &&
             "This signs out every other device, removes your passkeys and two-step sign-in, and uses up the code."}
         </p>
@@ -151,7 +154,8 @@ export function AuthScreen() {
           )}
         </form>
         <div className="mt-6 flex flex-wrap gap-x-6 text-sm text-muted">
-          {mode !== "register" && (
+          {/* Accounts are made, and verified, on the main address. */}
+          {mode !== "register" && !isMail && (
             <TextButton onClick={() => go("register")}>Create an account</TextButton>
           )}
           {mode !== "login" && <TextButton onClick={() => go("login")}>Sign in instead</TextButton>}
@@ -170,8 +174,9 @@ export function AuthScreen() {
             Private by design, not by permission.
           </p>
           <p className="text-muted">
-            Messages are encrypted on this device before they leave it. The server passes along
-            something it can't read.
+            {isMail
+              ? "Mail between people on Whispr is encrypted on this device before it leaves. Email to and from other services isn't, and is always marked."
+              : "Messages are encrypted on this device before they leave it. The server passes along something it can't read."}
           </p>
         </div>
       </aside>
@@ -262,10 +267,13 @@ export function DeviceGate() {
         {print}
       </output>
       <p className="text-sm text-muted">
-        This page moves on by itself once it's approved. New messages will arrive here. Older ones
+        This page moves on by itself once it's approved. New {isMail ? "mail" : "messages"} will
+        arrive here. Older ones
         {isApp
           ? " arrive when you move them."
-          : " stay on your other device unless you import a backup."}
+          : isMail
+            ? " come along if you open Data and storage there instead, and choose Move to an app."
+            : " stay on your other device unless you import a backup."}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => setTaking(true)}>I lost my other devices</Button>

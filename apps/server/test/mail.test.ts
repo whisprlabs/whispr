@@ -26,6 +26,14 @@ afterAll(async () => {
   await server.stop()
 })
 
+/** Only verified accounts have mail. */
+const badge = (b: Browser, verified: boolean) =>
+  server.ctx.db.update(schema.users).set({ verified }).where(eq(schema.users.id, b.id))
+async function member(name: string) {
+  const made = await browser().register(name)
+  await badge(made, true)
+  return made
+}
 const user = (b: Browser) => b.client.me!
 const mails = (b: Browser) => [...b.client.mail.all.values()].sort((x, y) => x.at - y.at)
 const mailed = (b: Browser, subject: string) => mails(b).find((mail) => mail.subject === subject)
@@ -83,9 +91,7 @@ const arrive = async (to: string, raw: string, secret = SECRET) =>
 
 describe("mail between people on Whispr", () => {
   it("arrives with its files, is answered in a thread, and the server learns nothing", async () => {
-    const [ann, ben, cat] = await Promise.all(
-      ["ann", "ben", "cat"].map((name) => browser().register(name)),
-    )
+    const [ann, ben, cat] = await Promise.all(["ann", "ben", "cat"].map((name) => member(name)))
     ben!.client.stop()
     const secret = { subject: "the-plan-for-tuesday", text: "meet-at-the-old-mill" }
     const files = [file("map-of-mill.txt", "left-at-the-oak"), file("empty.txt", "")]
@@ -120,14 +126,14 @@ describe("mail between people on Whispr", () => {
     expect(mailed(cat!, "Re")!.thread).toBe(id)
 
     // Someone who was never in a thread can't put words into it.
-    const dan = await browser().register("dan")
+    const dan = await member("dan")
     await send(dan, [ann!], "Me too", { thread: id })
     await until(() => mailed(ann!, "Me too"), "dan's mail")
     expect(mailed(ann!, "Me too")!.thread).not.toBe(id)
   })
 
   it("keeps my devices in step", async () => {
-    const [eva, fay] = await Promise.all(["eva", "fay"].map((name) => browser().register(name)))
+    const [eva, fay] = await Promise.all(["eva", "fay"].map((name) => member(name)))
     const laptop = await another(eva!)
     await send(eva!, [fay!], "From my phone")
     await until(() => mailed(laptop, "From my phone"), "the sent copy")
@@ -146,7 +152,7 @@ describe("mail between people on Whispr", () => {
   })
 
   it("tells my other devices later about what I did offline", async () => {
-    const [cai, deb] = await Promise.all(["cai", "deb"].map((name) => browser().register(name)))
+    const [cai, deb] = await Promise.all(["cai", "deb"].map((name) => member(name)))
     const laptop = await another(cai!)
     await send(deb!, [cai!], "Read me offline")
     await until(() => mailed(cai!, "Read me offline") && mailed(laptop, "Read me offline"), "both")
@@ -163,7 +169,7 @@ describe("mail between people on Whispr", () => {
   })
 
   it("isn't held up by one mail that can't be fetched", async () => {
-    const [flo, gus] = await Promise.all(["flo", "gus"].map((name) => browser().register(name)))
+    const [flo, gus] = await Promise.all(["flo", "gus"].map((name) => member(name)))
     const { api } = gus!.client
     const { mailBody } = api
     const bad = randomUUID()
@@ -178,7 +184,7 @@ describe("mail between people on Whispr", () => {
   })
 
   it("survives a restart, a backup and a move to another device", async () => {
-    const [gil, hal] = await Promise.all(["gil", "hal"].map((name) => browser().register(name)))
+    const [gil, hal] = await Promise.all(["gil", "hal"].map((name) => member(name)))
     await send(hal!, [gil!], "Keep this", { files: [file("a.txt", "abc")] })
     await until(() => mailed(gil!, "Keep this"), "the mail")
     const backup = await gil!.client.exportBackup()
@@ -203,7 +209,7 @@ describe("mail between people on Whispr", () => {
   })
 
   it("stays on the server until it is safely stored", async () => {
-    const [ida, jon] = await Promise.all(["ida", "jon"].map((name) => browser().register(name)))
+    const [ida, jon] = await Promise.all(["ida", "jon"].map((name) => member(name)))
     const { store } = jon!
     const write = store.write.bind(store)
     store.write = (change) =>
@@ -218,7 +224,7 @@ describe("mail between people on Whispr", () => {
   })
 
   it("delivers once when the answer to sending gets lost", async () => {
-    const [kim, leo] = await Promise.all(["kim", "leo"].map((name) => browser().register(name)))
+    const [kim, leo] = await Promise.all(["kim", "leo"].map((name) => member(name)))
     leo!.client.stop()
     const id = await send(kim!, [leo!], "Once")
     await send(kim!, [leo!], "Once", { id })
@@ -229,7 +235,7 @@ describe("mail between people on Whispr", () => {
 
 describe("who can reach whom", () => {
   it("respects blocks and the setting for messages", async () => {
-    const [max, nia] = await Promise.all(["max", "nia"].map((name) => browser().register(name)))
+    const [max, nia] = await Promise.all(["max", "nia"].map((name) => member(name)))
     const refused = "aren't accepting mail"
     await nia!.client.updateMe({ privacy: { messages: "contacts" } })
     await expect(send(max!, [nia!], "Hi")).rejects.toThrow(refused)
@@ -242,7 +248,7 @@ describe("who can reach whom", () => {
   })
 
   it("says so when someone has no key for mail yet", async () => {
-    const [oli, pam] = await Promise.all(["oli", "pam"].map((name) => browser().register(name)))
+    const [oli, pam] = await Promise.all(["oli", "pam"].map((name) => member(name)))
     pam!.client.stop()
     await server.ctx.db
       .update(schema.devices)
@@ -252,9 +258,7 @@ describe("who can reach whom", () => {
   })
 
   it("lets nobody else fetch or remove a mail", async () => {
-    const [quy, ray, eve] = await Promise.all(
-      ["quy", "ray", "eve"].map((name) => browser().register(name)),
-    )
+    const [quy, ray, eve] = await Promise.all(["quy", "ray", "eve"].map((name) => member(name)))
     ray!.client.stop()
     const id = await send(quy!, [ray!], "Private")
     expect((await eve!.call("GET", `/mail/${id}`)).status).toBe(404)
@@ -265,7 +269,7 @@ describe("who can reach whom", () => {
   })
 
   it("refuses a mail that isn't sealed to exactly the right devices", async () => {
-    const [sam, tia] = await Promise.all(["sam", "tia"].map((name) => browser().register(name)))
+    const [sam, tia] = await Promise.all(["sam", "tia"].map((name) => member(name)))
     const envelope = { id: randomUUID(), to: [tia!.id] }
     const post = (keys: { deviceId: string; sealedKey: string }[]) =>
       sam!.client.api.sendMail({ ...envelope, keys }, new Uint8Array(40))
@@ -275,9 +279,7 @@ describe("who can reach whom", () => {
   })
 
   it("never seals to a key the server made up", async () => {
-    const [uma, vic, eve] = await Promise.all(
-      ["uma", "vic", "mallory"].map((name) => browser().register(name)),
-    )
+    const [uma, vic, eve] = await Promise.all(["uma", "vic", "mallory"].map((name) => member(name)))
     const keyOf = async (b: Browser) =>
       (
         await server.ctx.db
@@ -295,7 +297,7 @@ describe("who can reach whom", () => {
 
 describe("email from outside", () => {
   it("only comes in with the secret, for an address that is on", async () => {
-    const wes = await browser().register("wes")
+    const wes = await member("wes")
     const address = `wes@${DOMAIN}`
     expect(await arrive(address, email("Too early"))).toBe(404)
     await wes.client.api.setMailAddress(true)
@@ -324,7 +326,7 @@ describe("email from outside", () => {
   })
 
   it("comes in through the Worker, which tells senders what is final", async () => {
-    const ike = await browser().register("ike")
+    const ike = await member("ike")
     await ike.client.api.setMailAddress(true)
     const env = { WHISPR_URL: server.address, MAIL_SECRET: SECRET }
     const deliver = async (to: string, body: string, secret = SECRET) => {
@@ -344,7 +346,7 @@ describe("email from outside", () => {
   })
 
   it("asks senders to try later when the server is full", async () => {
-    const jan = await browser().register("jan")
+    const jan = await member("jan")
     await jan.client.api.setMailAddress(true)
     const { config } = server.ctx
     const limit = config.UPLOAD_LIMIT_MB
@@ -355,7 +357,7 @@ describe("email from outside", () => {
   })
 
   it("reads files, threads, HTML and damaged mail", async () => {
-    const xia = await browser().register("xia")
+    const xia = await member("xia")
     await xia.client.api.setMailAddress(true)
     const parts = [
       'Content-Type: multipart/mixed; boundary="b"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nsee file\r\n--b',
@@ -375,10 +377,13 @@ describe("email from outside", () => {
   })
 
   it("never gives an address to a second person", async () => {
-    const old = await browser().register("yan")
+    const old = await member("yan")
     await old.client.api.setMailAddress(true)
     await old.client.updateMe({ username: "yan_new" })
-    const next = await browser().register("yan")
+    // A new name has to earn the badge again.
+    expect(await arrive(`yan@${DOMAIN}`, email("Too early"))).toBe(404)
+    await badge(old, true)
+    const next = await member("yan")
     await expect(next.client.api.setMailAddress(true)).rejects.toThrow("can't be used")
     await arrive(`yan@${DOMAIN}`, email("Password reset"))
     await until(() => mailed(old, "Password reset"), "the first owner's mail")
@@ -389,7 +394,7 @@ describe("email from outside", () => {
   })
 
   it("keeps back the addresses that prove who owns a domain", async () => {
-    const poser = await browser().register("postmaster")
+    const poser = await member("postmaster")
     await expect(poser.client.api.setMailAddress(true)).rejects.toThrow("can't be used")
   })
 
@@ -408,7 +413,7 @@ describe("email from outside", () => {
 })
 
 it("cleans up mail only once nobody can come for it", async () => {
-  const [abe, bea] = await Promise.all(["abe", "bea"].map((name) => browser().register(name)))
+  const [abe, bea] = await Promise.all(["abe", "bea"].map((name) => member(name)))
   bea!.client.stop()
   const id = await send(abe!, [bea!], "Waiting")
   const { db } = server.ctx

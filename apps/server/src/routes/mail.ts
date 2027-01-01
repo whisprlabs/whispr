@@ -3,6 +3,7 @@ import { Readable } from "node:stream"
 import { sealOutsideMail } from "@whispr/crypto"
 import { schema } from "@whispr/database"
 import {
+  emailBody,
   idParams,
   limits,
   mailAddressBody,
@@ -19,6 +20,7 @@ import { and, eq, inArray, isNotNull, isNull, notExists, sum } from "drizzle-orm
 import type { FastifyInstance } from "fastify"
 import { approved } from "../auth.ts"
 import type { Context } from "../context.ts"
+import { sendEmail } from "../email.ts"
 import { HttpError, isUniqueViolation, notFound } from "../errors.ts"
 import { allows, blockedEitherWay, contactOf, privacyOf, publicUser } from "../people.ts"
 import { sha256 } from "../secrets.ts"
@@ -92,15 +94,41 @@ export async function mailSettings({ db, config }: Context, userId: string) {
     .select({ name: mailAddresses.name })
     .from(mailAddresses)
     .where(and(eq(mailAddresses.userId, userId), mailAddresses.active))
-  return { domain: config.MAIL_DOMAIN, addresses: rows.map((row) => row.name) }
+  return {
+    domain: config.MAIL_DOMAIN,
+    addresses: rows.map((row) => row.name),
+    sends: config.MAIL_SEND_URL !== undefined,
+    site: config.MAIL_ORIGIN ?? null,
+  }
+}
+
+/** Mailbox providers cut long lists too, and keep the first mail and the newest. */
+function references(answers: string[]) {
+  const [first, ...rest] = answers
+  const kept: string[] = []
+  let size = first?.length ?? 0
+  for (const id of rest.reverse()) {
+    if ((size += id.length + 1) > 2000) break
+    kept.unshift(id)
+  }
+  return [first, ...kept].join(" ")
 }
 
 export function mailRoutes(app: FastifyInstance, ctx: Context) {
   const { db, state, limiter, config } = ctx
 
+  async function requireMailbox(userId: string) {
+    const [me] = await db.select().from(users).where(eq(users.id, userId))
+    if (!me?.verified) {
+      throw new HttpError(403, "forbidden", "Whispr Mail is for verified accounts")
+    }
+    return me
+  }
+
   /** The same answer for "blocked you", "contacts only" and "no such person". */
   async function requireReachable(userId: string, targets: string[], sending: boolean) {
     if (targets.length === 0) return []
+    await requireMailbox(userId)
     const refusal = new HttpError(
       403,
       "not_accepting_messages",
@@ -113,6 +141,14 @@ export function mailRoutes(app: FastifyInstance, ctx: Context) {
     for (const person of people) {
       if (person.suspendedAt || !allows(privacyOf(person).messages, known.has(person.id))) {
         throw refusal
+      }
+      // Everyone can see who has the badge, so this gives nothing away.
+      if (!person.verified) {
+        throw new HttpError(
+          403,
+          "not_accepting_messages",
+          `${person.displayName} doesn't have Whispr Mail. It's for verified accounts.`,
+        )
       }
       if (sending && !known.has(person.id)) limiter.hit("mail-stranger", userId, 20, 86_400)
     }
@@ -201,6 +237,62 @@ export function mailRoutes(app: FastifyInstance, ctx: Context) {
     return { at: new Date().toISOString() }
   })
 
+  /**
+   * The answer to each email, so that asking again after a lost connection doesn't send it twice.
+   * shortcut: only this process remembers, for an hour. Use the database once several run.
+   */
+  const emails = new Map<string, Promise<string>>()
+
+  app.post("/mail/email", { bodyLimit: 2 * limits.emailBytes }, async (request) => {
+    const { userId, username: name } = approved(request)
+    const me = await requireMailbox(userId)
+    const { MAIL_DOMAIN: domain, MAIL_SEND_URL } = config
+    if (!domain || !MAIL_SEND_URL) throw notFound("This server doesn't send email")
+    const body = emailBody.parse(request.body)
+    const deliver = async () => {
+      const to = [...new Set(body.to)]
+      if (to.some((address) => address.toLowerCase().endsWith(`@${domain}`))) {
+        throw new HttpError(400, "bad_request", "Use a Whispr username for people on Whispr")
+      }
+      const size = body.files.reduce((sum, file) => sum + file.data.length * 0.75, 0)
+      if (size > limits.emailBytes) {
+        throw new HttpError(413, "too_large", "The files in an email can be 18 MB together")
+      }
+      const mine = (await mailSettings(ctx, userId))?.addresses ?? []
+      const address = mine.includes(name) ? name : mine[0]
+      if (!address) {
+        throw new HttpError(409, "conflict", "Turn on your address in Settings, Mail first")
+      }
+      for (const _ of to) limiter.hit("mail-email", userId, limits.emailsPerDay, 86_400)
+
+      return sendEmail(config, {
+        from: { email: `${address}@${domain}`, name: me.displayName },
+        to,
+        subject: body.subject.replace(/\p{Cc}+/gu, " ") || "No subject",
+        text: body.text || " ",
+        attachments: body.files.map((file) => ({
+          content: file.data,
+          filename: file.name,
+          type: file.mime || "application/octet-stream",
+          disposition: "attachment",
+        })),
+        headers:
+          body.answers.length > 0
+            ? { "In-Reply-To": body.answers.at(-1)!, References: references(body.answers) }
+            : {},
+      })
+    }
+    const key = `${userId} ${body.id}`
+    let sending = emails.get(key)
+    if (!sending) {
+      // Remembered before anything is waited for, or two at the same moment would both be sent.
+      emails.set(key, (sending = deliver()))
+      const forget = () => emails.delete(key)
+      sending.then(() => setTimeout(forget, 3_600_000).unref(), forget)
+    }
+    return { messageId: await sending }
+  })
+
   app.get("/mail", async (request): Promise<WaitingMail[]> => {
     const { userId, deviceId } = approved(request)
     const rows = await db
@@ -272,6 +364,7 @@ export function mailRoutes(app: FastifyInstance, ctx: Context) {
     const { on } = mailAddressBody.parse(request.body)
     if (!config.MAIL_DOMAIN) throw notFound("This server doesn't receive email")
     if (on) {
+      await requireMailbox(userId)
       const taken = new HttpError(409, "conflict", `${name}@${config.MAIL_DOMAIN} can't be used`)
       if (RESERVED.has(name)) throw taken
       const [mine] = await db
@@ -324,7 +417,12 @@ export async function outsideMail(app: FastifyInstance, ctx: Context) {
       .from(mailAddresses)
       .innerJoin(users, eq(users.id, mailAddresses.userId))
       .where(
-        and(eq(mailAddresses.name, name.data), mailAddresses.active, isNull(users.suspendedAt)),
+        and(
+          eq(mailAddresses.name, name.data),
+          mailAddresses.active,
+          users.verified,
+          isNull(users.suspendedAt),
+        ),
       )
     if (!person) throw nobody
     if (!Buffer.isBuffer(request.body) || request.body.length === 0) {

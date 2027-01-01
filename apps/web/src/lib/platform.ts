@@ -1,5 +1,7 @@
 /** True inside the installed desktop and Android apps, which ship this same code. */
 export const isApp = "__TAURI_INTERNALS__" in window
+/** True on the address that shows only mail. It runs this same code. */
+export const isMail = document.documentElement.dataset.site === "mail"
 /** The apps are built for one server. A page always talks to the one it came from. */
 export const SERVER = isApp ? import.meta.env.VITE_SERVER : location.origin
 
@@ -29,5 +31,5 @@ export function deviceName(): string {
     [/Mac/, "Mac"],
     [/Linux/, "Linux"],
   ])
-  return `${browser ?? "Browser"} on ${system ?? "unknown system"}`
+  return `${isMail ? "Whispr Mail, " : ""}${browser ?? "Browser"} on ${system ?? "unknown system"}`
 }

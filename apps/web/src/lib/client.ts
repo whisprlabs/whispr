@@ -7,7 +7,7 @@ import { titleOf } from "./format.ts"
 import { htmlText } from "./html-text.ts"
 import { IdbStore } from "./idb-store.ts"
 import { mailPeople, replies, threadsOf, type MailThread } from "./mail.ts"
-import { isApp, SERVER } from "./platform.ts"
+import { isApp, isMail, SERVER } from "./platform.ts"
 import { usePreferences } from "./preferences.ts"
 
 export interface Toast {
@@ -83,10 +83,10 @@ function refreshLists() {
     const conversations = sorted(client.conversations.values())
     const mail = threadsOf(client.mail.all.values())
     useApp.setState({ conversations, mail })
-    const unread =
-      conversations.filter((c) => c.unread > 0 && !c.settings.muted).length +
-      mail.filter((thread) => thread.unread > 0).length
-    document.title = unread ? `(${unread}) Whispr` : "Whispr"
+    const chats = conversations.filter((c) => c.unread > 0 && !c.settings.muted).length
+    const unread = (isMail ? 0 : chats) + mail.filter((thread) => thread.unread > 0).length
+    const name = isMail ? "Whispr Mail" : "Whispr"
+    document.title = unread ? `(${unread}) ${name}` : name
   }, 16)
 }
 
@@ -170,7 +170,7 @@ function connectEvents() {
       const { [message.senderId]: _done, ...rest } = typing[conversation.id] ?? {}
       return { typing: { ...typing, [conversation.id]: rest } }
     })
-    if (!conversation.settings.muted) {
+    if (!conversation.settings.muted && !isMail) {
       const { body, file } = message
       const text = body || (file?.voice ? "Voice message" : (file?.name ?? ""))
       const title = titleOf(conversation, client.me!.id)

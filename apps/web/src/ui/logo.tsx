@@ -1,3 +1,5 @@
+import { isMail } from "../lib/platform.ts"
+
 /** A "w" as a sound wave, settling into the full stop of the wordmark. */
 export function Mark({ className = "size-8", draw }: { className?: string; draw?: boolean }) {
   return (
@@ -30,6 +32,7 @@ export function Wordmark({ className = "text-xl" }: { className?: string }) {
   return (
     <span className={`font-semibold tracking-[-0.045em] ${className}`}>
       whispr<span className="text-brand">.</span>
+      {isMail && <span className="ml-[0.25em] font-medium">mail</span>}
     </span>
   )
 }

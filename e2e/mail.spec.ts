@@ -1,5 +1,16 @@
+import { createServer, type Server } from "node:http"
+import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
-import { signUp, watch, type Person } from "./helpers.ts"
+import { PASSWORD, shownCode, signUp, verify, watch, type Person } from "./helpers.ts"
+
+interface Sent {
+  from: { email: string; name: string }
+  to: string[]
+  subject: string
+  text: string
+  attachments: { filename: string }[]
+  headers: Record<string, string>
+}
 
 const problems: string[] = []
 test.beforeEach(() => void (problems.length = 0))
@@ -32,8 +43,16 @@ const arrive = async (to: string, raw: string) => {
   return response.status
 }
 
+const settled = (page: Page) =>
+  page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+const member = async (...args: Parameters<typeof signUp>) => {
+  const person = await signUp(...args)
+  await verify(person)
+  return person
+}
+
 test("two people write, answer and delete mail", async ({ browser }) => {
-  const [ann, ben] = await Promise.all([signUp(browser, "Ann"), signUp(browser, "Ben")])
+  const [ann, ben] = await Promise.all([member(browser, "Ann"), member(browser, "Ben")])
   for (const { page } of [ann, ben]) watch(page, problems)
 
   await compose(ann, ben.username, "Trip plans", "Train at nine.\n\nhttps://example.org/tickets")
@@ -80,11 +99,11 @@ test("two people write, answer and delete mail", async ({ browser }) => {
 })
 
 test("a draft waits, and wrong recipients are explained", async ({ browser }) => {
-  const ann = await signUp(browser, "Ann")
+  const ann = await member(browser, "Ann")
   watch(ann.page, problems)
   const { page } = ann
   await compose(ann, "someone@example.org", "Half written", "Not done")
-  await expect(page.getByText("can't send to normal email addresses")).toBeVisible()
+  await expect(page.getByText("Turn on your own address")).toBeVisible()
   await page.getByLabel("To", { exact: true }).fill("nobody_has_this_name")
   await page.getByLabel("To", { exact: true }).press("Enter")
   await expect(page.getByText(/no.*(user|one|body)/i).first()).toBeVisible()
@@ -98,7 +117,7 @@ test("a draft waits, and wrong recipients are explained", async ({ browser }) =>
 })
 
 test("normal email arrives as text, with nothing loaded or run", async ({ browser }) => {
-  const ann = await signUp(browser, "Ann")
+  const ann = await member(browser, "Ann")
   const { page, username } = ann
   watch(page, problems)
   const asked: string[] = []
@@ -106,8 +125,8 @@ test("normal email arrives as text, with nothing loaded or run", async ({ browse
   expect(await arrive(username, "Subject: Early\r\n\r\nhi")).toBe(404)
 
   await openMail(page)
-  await page.getByRole("link", { name: "Get normal email here too" }).click()
-  await page.getByRole("switch", { name: "Receive normal email" }).click()
+  await page.getByRole("link", { name: "Get your own email address" }).click()
+  await page.getByRole("switch", { name: "Use normal email" }).click()
   await expect(page.getByText(`${username}@mail.localhost`, { exact: true })).toBeVisible()
 
   const html = `<head><style>p{color:red}</style><title>t</title></head><body>
@@ -131,8 +150,7 @@ test("normal email arrives as text, with nothing loaded or run", async ({ browse
     expect(text).not.toContain(word)
   }
   await expect(page.getByText("Normal email, not end-to-end encrypted")).toBeVisible()
-  await expect(page.getByText("You can't answer normal email")).toBeVisible()
-  await expect(page.getByRole("textbox", { name: "Reply" })).toHaveCount(0)
+  await expect(page.getByPlaceholder("Reply to orders@shop.example")).toBeVisible()
   expect(asked.filter((url) => /tracker|evil|bank/.test(url))).toEqual([])
   await expect(page).not.toHaveTitle("run")
 
@@ -141,7 +159,185 @@ test("normal email arrives as text, with nothing loaded or run", async ({ browse
     .getByRole("navigation", { name: "Settings" })
     .getByRole("link", { name: "Mail" })
     .click()
-  await page.getByRole("switch", { name: "Receive normal email" }).click()
+  await page.getByRole("switch", { name: "Use normal email" }).click()
   await expect(page.getByText("You'd get")).toBeVisible()
   expect(await arrive(username, "Subject: Late\r\n\r\nhi")).toBe(404)
+})
+
+test("without the badge there is no mail to write", async ({ browser }) => {
+  const { page } = await signUp(browser, "Zed")
+  watch(page, problems)
+  await openMail(page)
+  await expect(page.getByText("Whispr Mail is for verified accounts")).toBeVisible()
+  await expect(page.getByRole("button", { name: /New mail|Write a mail/ })).toHaveCount(0)
+  await page.goto("/app/settings/mail")
+  await expect(page.getByText("yours doesn't have the badge")).toBeVisible()
+  await expect(page.getByRole("switch")).toHaveCount(0)
+})
+
+test.describe("the address that shows only mail", () => {
+  // One process, because both tests share the stand-in's port.
+  test.describe.configure({ mode: "default" })
+  const MAIL = "http://mail.localhost:4610"
+  const sent: Sent[] = []
+  let refuse = false
+  /** Stands in for the Worker and Cloudflare. Nothing leaves this computer. */
+  let service: Server
+  test.beforeAll(async () => {
+    service = createServer((request, response) => {
+      let body = ""
+      request.on("data", (chunk: Buffer) => (body += chunk.toString()))
+      request.on("end", () => {
+        if (refuse) {
+          return response
+            .writeHead(422)
+            .end(JSON.stringify({ code: "E_RECIPIENT_PLAN_RESTRICTED" }))
+        }
+        sent.push(JSON.parse(body) as Sent)
+        response.end(JSON.stringify({ messageId: `out-${sent.length}@sender.example` }))
+      })
+    })
+    await new Promise<void>((resolve) => service.listen(4611, "127.0.0.1", resolve))
+  })
+  test.afterAll(() => void service.close())
+
+  test("keeps to mail and sends people to the main address for the rest", async ({ request }) => {
+    const ask = async (host: string, path: string) => {
+      const response = await request.get(`http://localhost:4610${path}`, {
+        headers: { host },
+        maxRedirects: 0,
+      })
+      const { location } = response.headers()
+      return location ?? /<title>(.*)<\/title>/.exec(await response.text())?.[1]
+    }
+    const main = "localhost:4610"
+    const mail = "mail.localhost:4610"
+    expect(await ask(mail, "/")).toBe("Whispr Mail")
+    expect(await ask(mail, "/mail/new")).toBe("Whispr Mail")
+    expect(await ask(mail, "/settings/devices")).toBe("Whispr Mail")
+    expect(await ask(mail, "/app/?new")).toBe("http://localhost:4610/app/?new")
+    expect(await ask(mail, "/admin/")).toBe("http://localhost:4610/admin/")
+    expect(await ask(mail, "/privacy")).toBe("http://localhost:4610/privacy")
+    expect(await ask(main, "/mail/")).toBe(MAIL)
+    expect(await ask(main, "/app/mail")).toBe("Whispr")
+  })
+
+  test("is an inbox that writes to and hears from anyone", async ({ browser }, info) => {
+    const ann = await member(browser, "Ann")
+    watch(ann.page, problems)
+    await ann.page.goto("/app/settings/mail")
+    await ann.page.getByRole("switch", { name: "Use normal email" }).click()
+    await expect(ann.page.getByRole("link", { name: /Open your inbox/ })).toHaveAttribute(
+      "href",
+      MAIL,
+    )
+
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    watch(page, problems)
+    await page.goto(MAIL)
+    await expect(page.getByRole("button", { name: "Create an account" })).toHaveCount(0)
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("sign-in.png") })
+    await page.getByLabel("Username").fill(ann.username)
+    await page.getByLabel("Password").fill(PASSWORD)
+    await page.getByRole("button", { name: "Sign in" }).click()
+    await shownCode(page)
+    await ann.page.goto("/app/settings/devices")
+    await expect(ann.page.getByText(/^Whispr Mail, Chrome on/)).toBeVisible()
+    await ann.page.getByRole("button", { name: "Codes match, approve" }).click()
+
+    await expect(page.getByText("No mail yet")).toBeVisible()
+    await expect(page).toHaveURL(`${MAIL}/mail`)
+    await expect(page).toHaveTitle("Whispr Mail")
+    const main = page.getByRole("navigation", { name: "Main" })
+    for (const name of ["Contacts", "Requests"]) {
+      await expect(main.getByRole("link", { name })).toHaveCount(0)
+    }
+
+    await main.getByRole("link", { name: "Write" }).click()
+    await page.getByLabel("To", { exact: true }).fill("Friend@example.org")
+    await page.getByLabel("To", { exact: true }).press("Enter")
+    await expect(page.getByText("Normal email, not end-to-end encrypted")).toBeVisible()
+    await page.getByLabel("To", { exact: true }).fill("not@right")
+    await page.getByLabel("To", { exact: true }).press("Enter")
+    await expect(page.getByText("isn't an email address")).toBeVisible()
+    await page.getByLabel("To", { exact: true }).fill("")
+    await page.getByLabel("Subject").fill("Lunch")
+    await page.getByRole("textbox", { name: "Mail", exact: true }).fill("Noon at the corner?")
+    await page.getByLabel("Files to attach").setInputFiles({
+      name: "menu.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("soup"),
+    })
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("write.png") })
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations,
+    ).toEqual([])
+    refuse = true
+    await page.getByRole("button", { name: "Send mail" }).click()
+    await expect(page.getByText("can't write to that address yet")).toBeVisible()
+    refuse = false
+    await page.getByRole("button", { name: "Send mail" }).click()
+    await expect(page.getByRole("heading", { name: "Lunch" })).toBeVisible()
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
+      from: { email: `${ann.username}@mail.localhost`, name: "Ann" },
+      to: ["Friend@example.org"],
+      subject: "Lunch",
+      attachments: [{ filename: "menu.txt" }],
+    })
+
+    const answer = [
+      "From: Friend <friend@example.org>",
+      "Message-ID: <in-1@example.org>",
+      "In-Reply-To: <out-1@sender.example>",
+      "Subject: Re: Lunch",
+      "",
+      "Noon works.",
+    ].join("\r\n")
+    expect(await arrive(ann.username, answer)).toBe(200)
+    await expect(page.getByRole("article").getByText("Noon works.")).toBeVisible()
+    await page.getByRole("textbox", { name: "Reply" }).fill("See you")
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("thread.png") })
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations,
+    ).toEqual([])
+    await page.getByRole("button", { name: "Reply", exact: true }).click()
+    await expect(page.getByRole("article").getByText("See you")).toBeVisible()
+    expect(sent[1]).toMatchObject({
+      to: ["friend@example.org"],
+      subject: "Re: Lunch",
+      headers: { "In-Reply-To": "<in-1@example.org>" },
+    })
+
+    // The main address has the same thread, with what was written here.
+    await openMail(ann.page)
+    await list(ann.page).getByRole("link", { name: /Lunch/ }).click()
+    for (const text of ["Noon at the corner?", "Noon works.", "See you"]) {
+      await expect(ann.page.getByRole("article").getByText(text)).toBeVisible()
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${MAIL}/mail`)
+    await expect(list(page).getByRole("link", { name: /Lunch/ })).toBeVisible()
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("phone.png") })
+    await list(page).getByRole("link", { name: /Lunch/ }).click()
+    await expect(page.getByRole("textbox", { name: "Reply" })).toBeVisible()
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("phone-thread.png") })
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+    expect(wide).toBe(false)
+  })
 })

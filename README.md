@@ -37,7 +37,7 @@ It still learns who talks to whom, when, and roughly how much. We list [every fi
 - Up to 10 devices each, with approval by comparing a code
 - Photos, video, files up to 25 MB and voice messages
 - Replies, reactions, mentions, editing, deleting, forwarding, pins
-- Mail with subjects, threads and files, sent to usernames with the same end-to-end rule. People can also turn on an address that receives normal email, which [isn't end-to-end encrypted](PRIVACY_ARCHITECTURE.md)
+- Mail for verified accounts, with subjects, threads and files, sent to usernames with the same end-to-end rule. They can also turn on an address that writes to and hears from normal email services, which [isn't end-to-end encrypted](PRIVACY_ARCHITECTURE.md)
 - Disappearing messages, drafts, saved messages, archive
 - Search that runs on your device
 - Safety numbers, and a notice when somebody's keys change
@@ -48,7 +48,7 @@ It still learns who talks to whom, when, and roughly how much. We list [every fi
 - Any accent colour, seven fonts, five emoji styles, bubble and corner styles, in dark, black or light
 - Keyboard control, phone layout, and a switch that turns all motion off
 
-**Not yet:** sending to normal email addresses, voice and video calls, public channels, push notifications, apps for iPhone, Mac and Linux, more languages. [PROGRESS.md](PROGRESS.md) keeps the honest list.
+**Not yet:** voice and video calls, public channels, push notifications, apps for iPhone, Mac and Linux, more languages. [PROGRESS.md](PROGRESS.md) keeps the honest list.
 
 <br clear="right" />
 
@@ -86,7 +86,7 @@ Conversations use [Messaging Layer Security](https://www.rfc-editor.org/rfc/rfc9
 | `packages/sdk`      | The client without a screen: sync, storage, retries. Write your own UI |
 | `packages/protocol` | Types and validation shared by both sides                              |
 | `packages/database` | Schema and migrations                                                  |
-| `infrastructure`    | Docker Compose, and the Worker that receives normal email              |
+| `infrastructure`    | Docker Compose, and the Worker that carries normal email               |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) goes deeper, and [why MLS](docs/security/protocol-selection.md) covers what else we looked at. [DESIGN.md](DESIGN.md) explains how it looks and moves, and why.
 

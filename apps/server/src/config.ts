@@ -40,10 +40,27 @@ const env = z
     MAIL_DOMAIN: optional.transform((value) => value?.toLowerCase()),
     /** Proves that email comes from what receives it for the domain. */
     MAIL_SECRET: optional.pipe(z.string().min(32).optional()),
+    /** Takes email to send, as the Worker in infrastructure/mail does. Without it, none goes out. */
+    MAIL_SEND_URL: optional.pipe(z.url({ protocol: /^https?$/ }).optional()),
+    /** A second address of this server that shows only mail. */
+    MAIL_ORIGIN: optional.pipe(origin.optional()),
   })
   .refine(({ MAIL_DOMAIN, MAIL_SECRET }) => !MAIL_DOMAIN === !MAIL_SECRET, {
     message: "Set MAIL_DOMAIN and MAIL_SECRET together",
   })
+  .refine(
+    ({ MAIL_DOMAIN, MAIL_SEND_URL, MAIL_ORIGIN }) => MAIL_DOMAIN || !(MAIL_SEND_URL || MAIL_ORIGIN),
+    {
+      message: "MAIL_SEND_URL and MAIL_ORIGIN need MAIL_DOMAIN",
+    },
+  )
+  .refine(
+    ({ ORIGIN, OLD_ORIGIN, MAIL_ORIGIN }) =>
+      !MAIL_ORIGIN || ![ORIGIN, OLD_ORIGIN].includes(MAIL_ORIGIN),
+    {
+      message: "MAIL_ORIGIN has to be an address of its own",
+    },
+  )
 export type Config = z.infer<typeof env>
 
 export function loadConfig(source: NodeJS.ProcessEnv | Record<string, string>): Config {

@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 import manifest from "./package.json" with { type: "json" }
 
-const PAGES = ["./index.html", "./app/index.html", "./admin/index.html"]
+const PAGES = ["./index.html", "./app/index.html", "./admin/index.html", "./mail/index.html"]
 const page = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 /** In development, /app/anything is served by app/index.html, as the server does in production. */
@@ -16,6 +16,13 @@ const nestedApps: Plugin = {
       const path = request.url?.split("?")[0] ?? ""
       const app = /^\/(app|admin)(\/[^.@]*)?$/.exec(path)?.[1]
       if (app) request.url = `/${app}/index.html`
+      // The address that shows only mail, where no path belongs to anything else.
+      else if (
+        request.headers.host?.startsWith("mail.") &&
+        /^\/((mail|settings)(\/[^.@]*)?)?$/.test(path)
+      ) {
+        request.url = "/mail/index.html"
+      }
       next()
     })
   },

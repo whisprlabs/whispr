@@ -32,5 +32,11 @@ export const mailPeople = (people: MailPerson[]) =>
 export const othersIn = ({ last }: MailThread, meId: string) =>
   [last.from, ...last.to].flatMap(({ id }) => (id && id !== meId ? [id] : []))
 
+/** The addresses outside Whispr that an answer goes to. */
+export const answerTo = ({ last }: MailThread) =>
+  (last.mine ? last.to.map((to) => to.address) : [last.replyTo ?? last.from.address]).filter(
+    (address) => address.includes("@"),
+  )
+
 /** Answers being written, by thread. They last until the page closes. */
 export const replies = new Map<string, string>()

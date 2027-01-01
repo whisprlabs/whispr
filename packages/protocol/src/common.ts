@@ -25,6 +25,10 @@ export const limits = {
   mailChars: 100_000,
   /** One mail with its files, sealed. */
   mailBytes: 25 * 1024 * 1024,
+  /** The files in an email to the outside, which grow by a third on the way. */
+  emailBytes: 18 * 1024 * 1024,
+  /** Outside addresses one person can write to in a day. */
+  emailsPerDay: 50,
   /** Email from outside that one person's devices haven't picked up yet. */
   outsideMailBytes: 100 * 1024 * 1024,
 } as const

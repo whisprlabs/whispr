@@ -1,5 +1,5 @@
-import { limits, type PublicUser } from "@whispr/protocol"
-import { ArrowLeft, Lock, Paperclip, Send, X } from "lucide-react"
+import { emailAddress, limits, type PublicUser } from "@whispr/protocol"
+import { ArrowLeft, AtSign, Lock, LockOpen, Paperclip, Send, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
@@ -62,9 +62,22 @@ export function useMailFiles() {
   return { files, clear: () => setFiles([]), button, list }
 }
 
+export const Encryption = ({ outside }: { outside: boolean }) =>
+  outside ? (
+    <>
+      <LockOpen className="size-3 shrink-0" aria-hidden="true" /> Normal email, not end-to-end
+      encrypted
+    </>
+  ) : (
+    <>
+      <Lock className="size-3 shrink-0" aria-hidden="true" /> End-to-end encrypted
+    </>
+  )
+
 export function Compose() {
   const navigate = useNavigate()
   const [to, setTo] = useState<PublicUser[]>([])
+  const [emails, setEmails] = useState<string[]>([])
   const [subject, setSubject] = useState("")
   const [text, setText] = useState("")
   const [ready, setReady] = useState(false)
@@ -73,14 +86,16 @@ export function Compose() {
   const { files, button, list } = useMailFiles()
   // The same mail keeps its id when sending is tried again, so it can't arrive twice.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const id = useMemo(() => crypto.randomUUID(), [to, subject, text, files])
+  const id = useMemo(() => crypto.randomUUID(), [to, emails, subject, text, files])
   const sent = useRef(false)
-  const empty = to.length === 0 && !subject && !text
+  const nobody = to.length + emails.length === 0
+  const empty = nobody && !subject && !text
 
   useEffect(() => {
     void attempt(() => client.mail.draft()).then((draft) => {
       if (draft) {
         setTo(draft.to)
+        setEmails(draft.emails ?? [])
         setSubject(draft.subject)
         setText(draft.text)
       }
@@ -90,20 +105,22 @@ export function Compose() {
   useEffect(() => {
     if (!ready) return
     const save = () => {
-      if (!sent.current) void client.mail.saveDraft(empty ? null : { to, subject, text })
+      if (!sent.current) void client.mail.saveDraft(empty ? null : { to, emails, subject, text })
     }
     const timer = setTimeout(save, 300)
     return () => {
       clearTimeout(timer)
       save()
     }
-  }, [ready, empty, to, subject, text])
+  }, [ready, empty, to, emails, subject, text])
 
   async function send() {
     setBusy(true)
     setError(undefined)
     try {
-      await client.mail.send({ id, to, subject: subject.trim(), text: text.trim(), files })
+      const mail = { id, subject: subject.trim(), text: text.trim(), files }
+      if (emails.length > 0) await client.mail.sendEmail({ ...mail, to: emails })
+      else await client.mail.send({ ...mail, to })
       sent.current = true
       await client.mail.saveDraft(null)
       toast("Mail sent")
@@ -132,7 +149,7 @@ export function Compose() {
         <div>
           <h2 className="text-sm font-semibold">New mail</h2>
           <p className="flex items-center gap-1.5 text-xs text-muted">
-            <Lock className="size-3 shrink-0" aria-hidden="true" /> End-to-end encrypted
+            <Encryption outside={emails.length > 0} />
           </p>
         </div>
       </header>
@@ -144,7 +161,13 @@ export function Compose() {
         }}
       >
         <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 overflow-y-auto px-4 py-5 md:px-5">
-          <People chosen={to} onChange={setTo} />
+          <People chosen={to} onChange={setTo} emails={emails} onEmails={setEmails} />
+          {emails.length > 0 && (
+            <p className="-mt-1 text-sm text-muted">
+              This goes out as normal email. This server, the services that carry it and the one
+              that receives it can read it.
+            </p>
+          )}
           <Field
             label="Subject"
             value={subject}
@@ -174,7 +197,7 @@ export function Compose() {
               variant="primary"
               className="max-md:min-h-11"
               busy={busy}
-              disabled={to.length === 0 || (!text.trim() && !subject.trim() && files.length === 0)}
+              disabled={nobody || (!text.trim() && !subject.trim() && files.length === 0)}
             >
               {!busy && <Send className="size-4" aria-hidden="true" />}
               Send mail
@@ -189,9 +212,13 @@ export function Compose() {
 function People({
   chosen,
   onChange,
+  emails,
+  onEmails,
 }: {
   chosen: PublicUser[]
   onChange: (people: PublicUser[]) => void
+  emails: string[]
+  onEmails: (emails: string[]) => void
 }) {
   const me = useApp((state) => state.me)!
   const contacts = useContacts()
@@ -210,19 +237,39 @@ function People({
         .slice(0, 5)
     : []
 
+  const mixed =
+    "People on Whispr and normal email addresses can't share a mail, because only one of them is encrypted. Send two."
+  const full = `A mail can go to ${limits.mailRecipients} people`
+
   function add(user: PublicUser) {
+    if (emails.length > 0) return setError(mixed)
     setName("")
     setError(undefined)
     if (user.id === me.id) return setError("That's you. Saved messages are for notes to yourself.")
-    if (chosen.length >= limits.mailRecipients) return setError("A mail can go to 20 people")
+    if (chosen.length >= limits.mailRecipients) return setError(full)
     if (!chosen.some((person) => person.id === user.id)) onChange([...chosen, user])
+  }
+  function addEmail(typed: string) {
+    if (!me.mail?.sends) {
+      return setError("This server can't send to normal email addresses. Use a Whispr username.")
+    }
+    if (me.mail.addresses.length === 0) {
+      return setError("Turn on your own address in Settings, Mail first, so they can answer you.")
+    }
+    const address = emailAddress.safeParse(typed)
+    if (!address.success) return setError(address.error.issues[0]!.message)
+    if (chosen.length > 0) return setError(mixed)
+    if (emails.length >= limits.mailRecipients) return setError(full)
+    setName("")
+    setError(undefined)
+    if (!emails.some((email) => email.toLowerCase() === typed.toLowerCase())) {
+      onEmails([...emails, typed])
+    }
   }
   async function look() {
     if (!needle || looking) return
     const [username, domain] = needle.split("@")
-    if (domain !== undefined && domain !== me.mail?.domain) {
-      return setError("Whispr Mail can't send to normal email addresses. Use a Whispr username.")
-    }
+    if (domain !== undefined && domain !== me.mail?.domain) return addEmail(name.trim())
     setLooking(true)
     try {
       add(await client.api.lookup(username!))
@@ -234,7 +281,7 @@ function People({
 
   return (
     <div>
-      {chosen.length > 0 && (
+      {chosen.length + emails.length > 0 && (
         <ul aria-label="Recipients" className="mb-3 flex flex-wrap gap-2">
           {chosen.map((user) => (
             <li
@@ -252,6 +299,21 @@ function People({
               </IconButton>
             </li>
           ))}
+          {emails.map((email) => (
+            <li
+              key={email}
+              className="flex max-w-full animate-pop items-center gap-2 rounded-lg bg-surface py-0.5 pr-0.5 pl-2.5 text-sm"
+            >
+              <AtSign className="size-4 shrink-0 text-muted" aria-hidden="true" />
+              <span className="truncate">{email}</span>
+              <IconButton
+                label={`Remove ${email}`}
+                onClick={() => onEmails(emails.filter((other) => other !== email))}
+              >
+                <X aria-hidden="true" />
+              </IconButton>
+            </li>
+          ))}
         </ul>
       )}
       <div className="flex items-start gap-2">
@@ -259,7 +321,7 @@ function People({
           label="To"
           className="min-w-0 flex-1"
           value={name}
-          placeholder="Username"
+          placeholder={me.mail?.sends ? "Username or email address" : "Username"}
           onChange={(event) => {
             setName(event.target.value)
             setError(undefined)
@@ -272,7 +334,7 @@ function People({
           autoCapitalize="none"
           autoComplete="off"
           spellCheck={false}
-          autoFocus={chosen.length === 0}
+          autoFocus={chosen.length + emails.length === 0}
           error={error}
         />
         <Button

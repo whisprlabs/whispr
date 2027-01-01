@@ -5,8 +5,10 @@ import { Link, useMatch, useNavigate } from "react-router"
 import { attempt, client, toast, useApp } from "../lib/client.ts"
 import { relative } from "../lib/format.ts"
 import { mailPeople, type MailThread } from "../lib/mail.ts"
+import { isMail } from "../lib/platform.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Button, Empty, IconButton, RightClick, type MenuItem } from "../ui/kit.tsx"
+import { Wordmark } from "../ui/logo.tsx"
 import { Glide, useTravel } from "../ui/motion.tsx"
 
 const BOXES = ["Inbox", "Unread", "Sent"] as const
@@ -37,10 +39,14 @@ export function MailList({ me }: { me: Me }) {
   return (
     <section aria-label="Mail" className="flex h-full flex-col">
       <header className="flex items-center justify-between py-2 pr-2 pl-4">
-        <h1 className="text-lg font-semibold">Mail</h1>
-        <IconButton label="New mail" onClick={compose}>
-          <SquarePen aria-hidden="true" />
-        </IconButton>
+        <h1 className="flex min-h-11 items-center text-lg font-semibold">
+          {isMail ? <Wordmark /> : "Mail"}
+        </h1>
+        {me.verified && (
+          <IconButton label="New mail" onClick={compose}>
+            <SquarePen aria-hidden="true" />
+          </IconButton>
+        )}
       </header>
       <div className="relative px-3">
         <Search
@@ -48,6 +54,7 @@ export function MailList({ me }: { me: Me }) {
           aria-hidden="true"
         />
         <input
+          id="mail-search"
           type="search"
           aria-label="Search mail"
           placeholder="Search mail"
@@ -94,10 +101,16 @@ export function MailList({ me }: { me: Me }) {
           ))}
         </ul>
         {visible.length === 0 && (
-          <Nothing needle={needle} box={box} any={threads.length > 0} onCompose={compose} />
+          <Nothing
+            needle={needle}
+            box={box}
+            any={threads.length > 0}
+            onCompose={me.verified ? compose : undefined}
+            emails={me.mail?.sends ?? false}
+          />
         )}
       </Glide>
-      {me.mail && <AddressRow username={me.username} mail={me.mail} />}
+      {me.verified && me.mail && <AddressRow username={me.username} mail={me.mail} />}
     </section>
   )
 }
@@ -107,11 +120,13 @@ function Nothing({
   box,
   any,
   onCompose,
+  emails,
 }: {
   needle: string
   box: Box
   any: boolean
-  onCompose: () => void
+  onCompose: (() => void) | undefined
+  emails: boolean
 }) {
   if (needle) {
     return (
@@ -121,6 +136,13 @@ function Nothing({
     )
   }
   if (box === "Unread" && any) return <Empty title="Nothing unread" />
+  if (!onCompose) {
+    return (
+      <Empty title="Whispr Mail is for verified accounts">
+        Your account doesn't have the verified badge. The people who run this server give it out.
+      </Empty>
+    )
+  }
   return (
     <Empty
       title={box === "Sent" ? "Nothing sent yet" : "No mail yet"}
@@ -130,7 +152,8 @@ function Nothing({
         </Button>
       }
     >
-      For the things that are too long for a chat. All you need is a username.
+      For the things that are too long for a chat.{" "}
+      {emails ? "All you need is a username or an email address." : "All you need is a username."}
     </Empty>
   )
 }
@@ -161,7 +184,10 @@ function Row({
       aria-current={open ? "page" : undefined}
       className="flex gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-surface/60"
     >
-      <Avatar user={{ displayName: face?.name || "?", avatarId: null }} size="size-9 text-xs" />
+      <Avatar
+        user={{ displayName: face?.name || face?.address || "?", avatarId: null }}
+        size="size-9 text-xs"
+      />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span className={`truncate text-sm ${unread ? "font-semibold" : "font-medium"}`}>
@@ -206,7 +232,7 @@ function AddressRow({ username, mail }: { username: string; mail: NonNullable<Me
     return (
       <Link to="/settings/mail" className={style}>
         <MailPlus aria-hidden="true" />
-        Get normal email here too
+        Get your own email address
       </Link>
     )
   }

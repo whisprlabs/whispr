@@ -1,4 +1,4 @@
-import type { Audience, Me, PrivacySettings } from "@whispr/protocol"
+import { limits, type Audience, type Me, type PrivacySettings } from "@whispr/protocol"
 import { useQuery } from "@tanstack/react-query"
 import {
   ArrowLeft,
@@ -19,7 +19,7 @@ import { attempt, client, messageOf, toast } from "../lib/client.ts"
 import { exact, fileSize } from "../lib/format.ts"
 import { download, squareAvatar } from "../lib/media.ts"
 import { chat, messages, you } from "../lib/example.ts"
-import { isApp, site } from "../lib/platform.ts"
+import { isApp, isMail, site } from "../lib/platform.ts"
 import { usePreferences, type Preferences } from "../lib/preferences.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Badges } from "../ui/badges.tsx"
@@ -345,22 +345,45 @@ function Account({ me }: { me: Me }) {
 function MailAddress({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false)
   if (!me.mail) return null
-  const { domain, addresses } = me.mail
+  const { domain, addresses, sends, site: mailSite } = me.mail
   const set = async (on: boolean) => {
     setBusy(true)
     await attempt(() => client.setMailAddress(on))
     setBusy(false)
   }
   const on = addresses.length > 0
+  if (!me.verified) {
+    return (
+      <p className="text-sm text-muted">
+        Whispr Mail is for verified accounts, and yours doesn't have the badge. The people who run
+        this server give it out. {on && "Your address is kept for you and works again once you do."}
+      </p>
+    )
+  }
   return (
     <>
       <p className="text-sm text-muted">
-        Mail between Whispr usernames always works and is end-to-end encrypted. You can also get an
-        address that normal email services can write to.
+        Mail between Whispr usernames is end-to-end encrypted. With an address of your own you can
+        also{" "}
+        {sends
+          ? "write to normal email addresses, and they can write to you."
+          : "receive normal email."}
       </p>
+      {mailSite && !isMail && (
+        <p className="mt-3 text-sm">
+          <a
+            href={mailSite}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-4"
+          >
+            Open your inbox on {new URL(mailSite).host}
+          </a>
+        </p>
+      )}
       <div className="mt-3">
         <Toggle
-          label="Receive normal email"
+          label={sends ? "Use normal email" : "Receive normal email"}
           hint={on ? "Your address is on." : `You'd get ${me.username}@${domain}.`}
           checked={on}
           disabled={busy}
@@ -387,7 +410,18 @@ function MailAddress({ me }: { me: Me }) {
             Normal email isn't end-to-end encrypted. The services that carry it can read it, and so
             can this server until it has locked it to your devices. After that only you can open it.
           </li>
-          <li>You can read normal email here, but not answer it or send any.</li>
+          {sends ? (
+            <>
+              <li>
+                What you send to a normal address is readable for this server and the services that
+                carry it. Your name and address are on it.
+              </li>
+              <li>You can write to {limits.emailsPerDay} normal addresses a day.</li>
+              <li>If an email can't be delivered later on, nobody tells you.</li>
+            </>
+          ) : (
+            <li>You can read normal email here, but not answer it or send any.</li>
+          )}
           <li>Anyone who writes to your address can find out that it exists.</li>
           <li>
             An address is yours for good. Nobody else can have it, even if you change your username
@@ -798,6 +832,10 @@ function Data() {
   )
 }
 
+const MAIL_KEYS: [string, string][] = [
+  ["Ctrl or Cmd + K", "Search mail"],
+  ["Alt + N", "New mail"],
+]
 const KEYS: [string, string][] = [
   ["Ctrl or Cmd + K", "Search people and messages"],
   ["Ctrl or Cmd + Shift + F", "Search the open conversation"],
@@ -812,7 +850,7 @@ function Shortcuts() {
   return (
     <>
       <dl className="divide-y text-sm">
-        {KEYS.map(([keys, what]) => (
+        {(isMail ? MAIL_KEYS : KEYS).map(([keys, what]) => (
           <div key={keys} className="flex justify-between gap-6 py-3">
             <dt>{what}</dt>
             <dd className="text-right text-muted">
@@ -821,10 +859,14 @@ function Shortcuts() {
           </div>
         ))}
       </dl>
-      <h3 className="mt-6 mb-2 text-sm font-medium">Formatting</h3>
-      <p className="text-sm text-muted">
-        **bold**, *italic*, ~~crossed out~~, `code`, and three backticks for a code block.
-      </p>
+      {!isMail && (
+        <>
+          <h3 className="mt-6 mb-2 text-sm font-medium">Formatting</h3>
+          <p className="text-sm text-muted">
+            **bold**, *italic*, ~~crossed out~~, `code`, and three backticks for a code block.
+          </p>
+        </>
+      )}
     </>
   )
 }
