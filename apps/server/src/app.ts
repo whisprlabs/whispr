@@ -138,7 +138,9 @@ export async function buildApp(config: Config, logStream?: Writable) {
         }
         const upgrade = request.headers.upgrade !== undefined
         if (request.method !== "GET" || upgrade) {
-          if (request.headers.origin !== config.ORIGIN && !fromApp(request)) {
+          const from = request.headers.origin
+          const ours = from && (from === config.ORIGIN || from === config.OLD_ORIGIN)
+          if (!ours && !fromApp(request)) {
             throw new HttpError(403, "forbidden", "Request came from another site")
           }
         }

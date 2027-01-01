@@ -182,6 +182,18 @@ describe("sessions and requests from elsewhere", () => {
     expect(outcome).toBe("refused")
   })
 
+  it("accepts the address it moved from, for requests and sockets", async () => {
+    const old = "https://old.whispr.test"
+    const moved = await startServer({ OLD_ORIGIN: `${old}/` })
+    const uma = await new Browser(moved, undefined, old).register("uma")
+    const vic = await new Browser(moved).register("vic")
+    await befriend(uma, vic)
+    for (const person of [uma, vic]) person.client.stop()
+    const stranger = new Browser(moved, undefined, "https://evil.test")
+    expect((await stranger.call("POST", "/auth/logout", {})).status).toBe(403)
+    await moved.stop()
+  })
+
   const connect = async (cookie: string, first?: string) => {
     const socket = new WebSocket(alice.client.api.socketUrl(), {
       headers: { cookie, origin: ORIGIN },

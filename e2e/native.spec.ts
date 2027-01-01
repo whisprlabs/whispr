@@ -3,6 +3,9 @@
  * Windows: WHISPR_SERVER=http://localhost:4610 WHISPR_APP_ID=org.whisprlabs.test pnpm --filter @whispr/native app
  * Android: WHISPR_SERVER=http://localhost:4610 pnpm --filter @whispr/native app android --debug
  * The second needs a running emulator, and removes Whispr from it.
+ *
+ * To test updating, set WHISPR_UPDATE to a newer one, built for http://127.0.0.1:4610, another address
+ * of the same server. On Windows that's an installer, and WHISPR_APP is then what an older one installed.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -11,12 +14,14 @@ import { chromium, expect, test, type Page } from "@playwright/test"
 import { PASSWORD, connect, said, signUp, watch, write, shownCode } from "./helpers.ts"
 
 const file = process.env.WHISPR_APP
+const update = process.env.WHISPR_UPDATE
 const android = file?.endsWith(".apk") ?? false
 const system = android ? "Android" : "Windows"
 const PORT = 9333
 
 interface Device {
   install: () => void
+  update: (file: string) => void
   start: () => void
   /** Killed, not closed: what counts is what already reached the disk. */
   kill: () => Promise<void> | void
@@ -37,6 +42,7 @@ function windows(): Device {
   }
   return {
     install: forget,
+    update: (installer) => expect(spawnSync(installer, ["/S"]).status).toBe(0),
     start: () => {
       const WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${PORT}`
       running = spawn(file!, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS } })
@@ -66,6 +72,7 @@ function phone(): Device {
       // Inside the emulator, localhost is the emulator.
       adb("reverse", "tcp:4610", "tcp:4610")
     },
+    update: (apk) => void adb("install", "-r", apk),
     start: () => adb("shell", "am", "start", "-W", "-n", `${id}/.MainActivity`),
     kill: () => void adb("shell", "am", "force-stop", id),
     database: () => adb("exec-out", "run-as", id, "cat", "whispr.db"),
@@ -168,7 +175,15 @@ test.describe(`the ${system} app`, () => {
 
     await device.kill()
     await write(ann.page, "sent while it was closed")
+    if (update) device.update(update)
     app = await launch(problems)
+    if (update) {
+      const servers = () => performance.getEntriesByType("resource").map(({ name }) => name)
+      const asked = async () => (await app.evaluate(servers)).join("\n")
+      await expect.poll(asked).toContain("http://127.0.0.1:4610/api/v1/")
+      expect(await asked()).not.toContain("http://localhost:4610")
+      await expect(app.getByRole("link", { name: "Mail", exact: true })).toBeVisible()
+    }
     await app.getByRole("button", { name: /Ann/ }).first().click()
     for (const text of [
       "written in the browser",

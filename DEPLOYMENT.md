@@ -66,6 +66,16 @@ Names such as `admin` and `postmaster` can't be used as addresses, because ownin
 
 Anything else that receives email can do the Worker's job: `POST` the raw message to `/mail/outside` with the headers the Worker sends. `200` means stored, `404` and `413` are final, and everything else means try again later.
 
+## Move to another address
+
+Browsers keep messages and keys separately for each address. If the old address stops working or redirects, the messages in those browsers can't be reached any more. So keep both.
+
+1. Point the new address at the server, as you did with the first one.
+2. In `.env`, set `ORIGIN` to the new address and `OLD_ORIGIN` to the old one, then run the `up -d` command again.
+3. Build the apps again with the new address. Installing them over the old ones keeps everything. Apps that aren't updated keep using the old address.
+
+People who use a browser sign in at the new address and compare the code. Then they send their messages there from the old address, in Settings under Data and storage.
+
 ## Settings
 
 | Variable                     | Default              | Meaning                                                                         |
@@ -77,6 +87,7 @@ Anything else that receives email can do the Worker's job: `POST` the raw messag
 | `MIN_FREE_DISK_MB`           | `1000`               | Uploads and messages pause below this much free disk. Raise it on a shared disk |
 | `WEB_DIR`                    | none                 | Built web app to serve. Leave out if something else serves it                   |
 | `APPS_DIR`                   | none                 | Folder with the installers and `apps.json`, served under `/files/`              |
+| `OLD_ORIGIN`                 | none                 | The address before, if you moved. See above                                     |
 | `HOST`, `PORT`               | `127.0.0.1`, `4600`  | Where to listen                                                                 |
 | `CLIENT_IP_HEADER`           | the socket's address | Header with the visitor's address, for rate limits                              |
 | `ROLES`                      | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                                |

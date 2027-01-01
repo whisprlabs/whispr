@@ -12,6 +12,7 @@ services:
     environment:
       DATABASE_URL: postgres://whispr:${POSTGRES_PASSWORD:?Set it in .env}@postgres:5432/whispr
       ORIGIN: ${ORIGIN:?Set it in .env, for example https://chat.example.org}
+      OLD_ORIGIN: ${OLD_ORIGIN:-}
       CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-x-forwarded-for}
       APPS_DIR: /apps
       LOG_LEVEL: ${LOG_LEVEL:-info}

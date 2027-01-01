@@ -8,7 +8,7 @@ Everything is under `/api/v1`. Bodies are JSON unless noted. Errors look like th
 { "error": { "code": "epoch_conflict", "message": "..." } }
 ```
 
-**Authentication** is the `__Host-whispr` cookie set by registering, signing in or recovering. Every request that isn't a `GET`, and the WebSocket upgrade, needs an `Origin` header equal to the server's `ORIGIN`. The installed apps come from `https://tauri.localhost` instead, an address no website can have. They get their session in the `x-whispr-session` response header, and send it as `Authorization: Bearer`, or as the second WebSocket protocol after `whispr`.
+**Authentication** is the `__Host-whispr` cookie set by registering, signing in or recovering. Every request that isn't a `GET`, and the WebSocket upgrade, needs an `Origin` header equal to the server's `ORIGIN` or `OLD_ORIGIN`. The installed apps come from `https://tauri.localhost` instead, an address no website can have. They get their session in the `x-whispr-session` response header, and send it as `Authorization: Bearer`, or as the second WebSocket protocol after `whispr`.
 
 **A new device** starts unapproved, unless it's the only one. Until then it can only see its own account and devices.
 

@@ -6,12 +6,16 @@ const optional = z
   .optional()
   .transform((value) => value || undefined)
 
+const origin = z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin)
+
 const env = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     /** Needed as soon as more than one process runs. Without it, events stay in this process. */
     REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
-    ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin),
+    ORIGIN: origin,
+    /** Where this server was before. Browsers keep messages per address, so it has to keep working. */
+    OLD_ORIGIN: optional.pipe(origin.optional()),
     HOST: z.string().default("127.0.0.1"),
     PORT: z.coerce.number().int().min(0).max(65_535).default(4600),
     BLOB_DIR: z.string().min(1),
