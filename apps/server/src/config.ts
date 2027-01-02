@@ -40,8 +40,11 @@ const env = z
     MAIL_DOMAIN: optional.transform((value) => value?.toLowerCase()),
     /** Proves that email comes from what receives it for the domain. */
     MAIL_SECRET: optional.pipe(z.string().min(32).optional()),
-    /** Takes email to send, as the Worker in infrastructure/mail does. Without it, none goes out. */
-    MAIL_SEND_URL: optional.pipe(z.url({ protocol: /^https?$/ }).optional()),
+    /**
+     * Takes email to send: a mail server at smtps://user:password@host, or something that works as
+     * the Worker in infrastructure/mail does. Without it, none goes out.
+     */
+    MAIL_SEND_URL: optional.pipe(z.url({ protocol: /^(https?|smtps)$/ }).optional()),
     /** A second address of this server that shows only mail. */
     MAIL_ORIGIN: optional.pipe(origin.optional()),
   })

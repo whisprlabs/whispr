@@ -68,15 +68,29 @@ Anything else that receives email can do the Worker's job: `POST` the raw messag
 
 ### Send normal email
 
-The same Worker can send. Do the steps above first.
+Do the steps above first. Then send through your own mail server, or through Cloudflare.
+
+Each person can write to 50 addresses a day. Only verified accounts can send, but your domain's reputation is still in their hands, so give the badge to people you trust.
+
+#### Through your own mail server
+
+This needs a mail server that can already deliver to other services, such as mailcow or Postfix. Its address needs a matching reverse DNS name, and its provider has to allow outgoing port 25.
+
+1. Add your domain to the mail server, with an account that may send as any address on it. Email for the domain has to keep going to Cloudflare. In mailcow, turn on "Relay this domain" and "Relay non-existing mailboxes only", or it keeps bounces to itself.
+2. In DNS, add the server to the domain's SPF record, and add the DKIM key that the server signs with.
+3. In `.env`, set `MAIL_SEND_URL=smtps://user:password@mail.example.org`, then run the `up -d` command again. Percent-encode the user and password, so `@` becomes `%40`. It uses port 465 unless you add another, and the server needs a valid certificate.
+
+New senders often land in spam at first.
+
+#### Through Cloudflare
+
+The same Worker can send.
 
 1. In Cloudflare, turn on Email Sending for the domain and let it add its DNS records.
 2. Give the Worker a `send_email` binding named `EMAIL`, and use the current [`worker.js`](infrastructure/mail/worker.js). Turn on its `workers.dev` address or give it a route.
 3. Put that address in `.env` as `MAIL_SEND_URL`, then run the `up -d` command again.
 
 On the free plan, Cloudflare only delivers to addresses you confirmed in its dashboard. Writing to anyone else needs the [paid Workers plan](https://developers.cloudflare.com/email-service/platform/pricing/). Until then people are told that the server can't write to that address yet.
-
-Each person can write to 50 addresses a day. Only verified accounts can send, but your domain's reputation is still in their hands, so give the badge to people you trust.
 
 Anything else that sends email can do this too: it gets a `POST` with `MAIL_SECRET` as the bearer token and the mail as JSON, in the form of [`Email`](apps/server/src/email.ts), and answers `{"messageId": "..."}`.
 
@@ -112,7 +126,7 @@ People who use a browser sign in at the new address and compare the code. Then t
 | `REDIS_URL`                  | none                 | Shares events and presence between processes. Rate limits count per process     |
 | `RATE_LIMIT_SCALE`           | `1`                  | Multiplies all limits. For load tests                                           |
 | `MAIL_DOMAIN`, `MAIL_SECRET` | none                 | Receive normal email. Set both or neither. The secret needs 32 characters       |
-| `MAIL_SEND_URL`              | none                 | Where to hand over email to send. Without it, none goes out                     |
+| `MAIL_SEND_URL`              | none                 | `https://` or `smtps://` address that sends email. Without it, none goes out    |
 | `MAIL_ORIGIN`                | none                 | A second address that shows only mail                                           |
 | `LOG_LEVEL`                  | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                    |
 
