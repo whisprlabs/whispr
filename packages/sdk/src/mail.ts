@@ -28,6 +28,8 @@ export interface OutgoingMail {
   to: PublicUser[]
   subject: string
   text: string
+  /** The same as a page. */
+  html?: string | undefined
   files: { name: string; mime: string; data: Uint8Array }[]
   /** The thread it answers. */
   thread?: string | undefined
@@ -50,7 +52,7 @@ interface Host {
 type Mark = Pick<Extract<MailContent, { t: "mark" }>, "ids" | "as">
 /** What my other devices still have to hear about: a mark, or an email I sent outside. */
 type News = Mark | { sent: string }
-type NewFile = { name: string; mime: string; data: Uint8Array }
+type NewFile = { name: string; mime: string; data: Uint8Array; cid?: string | undefined }
 type Opened =
   { mail: Omit<Mail, "files">; files: NewFile[] } | { mark: Extract<MailContent, { t: "mark" }> }
 const ATTEMPTS = 3
@@ -87,7 +89,7 @@ function unpack(data: Uint8Array): { content: MailContent; files: Uint8Array[] }
   return { content, files }
 }
 
-/** shortcut: every mail's text stays in memory. Load it page by page if someone keeps thousands. */
+/** shortcut: every mail's text and page stay in memory. Load it page by page if someone keeps thousands. */
 export class Mailbox {
   readonly all = new Map<string, Mail>()
   readonly #host: Host
@@ -248,20 +250,22 @@ export class Mailbox {
     }
     if (content.t === "email") {
       if (!mine) throw new CryptoError("Only my own devices can say what I sent")
-      const { id, at, thread, messageId, subject, text } = content
+      const { id, at, thread, messageId, subject, text, html } = content
       const to = content.to.map((address) => ({ name: "", address }))
-      const mail = { ...SENT, id, at, thread, messageId, subject, text, from: person(me()), to }
+      const from = person(me())
+      const mail = { ...SENT, id, at, thread, messageId, subject, text, html, from, to }
       return { mail, files: content.files.map((file, i) => ({ ...file, data: files[i]! })) }
     }
     // Without this, someone could pass a mail on and it would look like it was sent to me.
     if (!mine && !content.to.some((to) => to.id === me().id)) {
       throw new CryptoError("Mail was meant for someone else")
     }
-    const { subject, text, thread } = content
+    const { subject, text, html, thread } = content
     const mail = {
       ...base,
       subject,
       text,
+      html,
       mine,
       read: mine,
       outside: false,
@@ -322,10 +326,10 @@ export class Mailbox {
     // Signed out in the meantime. The next person to sign in here must not find it.
     if (!this.#key) throw new Error("You're signed out")
     const set: Record<string, unknown> = {}
-    const listed = files.map(({ name, mime, data }) => {
+    const listed = files.map(({ name, mime, data, cid }) => {
       const id = crypto.randomUUID()
       set[`file:${id}`] = data
-      return { id, name, mime, size: data.length }
+      return { id, name, mime, size: data.length, cid }
     })
     const saved: Mail = { ...mail, files: listed }
     await this.#host.store.write({ set: { ...set, [`mail:${mail.id}`]: saved } })
@@ -339,7 +343,7 @@ export class Mailbox {
   /** Everyone's current names, which is who a mail will really go to. */
   people = async (ids: string[]) => (await this.#host.api.mailRoster(ids)).users
 
-  async send({ id, to, subject, text, files, thread }: OutgoingMail) {
+  async send({ id, to, subject, text, html, files, thread }: OutgoingMail) {
     const { me } = this.#host
     const people = to.filter((someone) => someone.id !== me().id)
     if (people.length === 0) throw new Error("Use Saved messages to write to yourself")
@@ -350,6 +354,7 @@ export class Mailbox {
       thread: thread ?? id,
       subject,
       text,
+      html,
       files: files.map(({ name, mime, data }) => ({ name, mime, size: data.length })),
     }
     const packed = pack(
@@ -376,6 +381,7 @@ export class Mailbox {
         outside: false,
         subject,
         text,
+        html,
       },
       files,
       false,
@@ -383,7 +389,7 @@ export class Mailbox {
   }
 
   /** Sends a normal email. Only its copies on my devices are encrypted. */
-  async sendEmail({ id, to, subject, text, files, thread }: OutgoingEmail) {
+  async sendEmail({ id, to, subject, text, html, files, thread }: OutgoingEmail) {
     if (files.reduce((sum, file) => sum + file.data.length, 0) > limits.emailBytes) {
       throw new Error("The files in an email can be 18 MB together")
     }
@@ -397,6 +403,7 @@ export class Mailbox {
       to,
       subject,
       text,
+      html,
       files: files.map(({ name, mime, data }) => ({ name, mime, data: bytesToBase64(data) })),
       answers,
     })
@@ -411,6 +418,7 @@ export class Mailbox {
         to: to.map((address) => ({ name: "", address })),
         subject,
         text,
+        html,
       },
       files,
       false,
@@ -424,7 +432,7 @@ export class Mailbox {
     const mail = this.all.get(id)
     // Deleted before the others heard of it, which they then don't have to.
     if (!mail?.messageId) return
-    const { at, thread, messageId, subject, text } = mail
+    const { at, thread, messageId, subject, text, html } = mail
     const content: MailContent = {
       t: "email",
       from: this.#from(),
@@ -435,6 +443,7 @@ export class Mailbox {
       messageId,
       subject,
       text,
+      html,
       files: mail.files.map(({ name, mime, size }) => ({ name, mime, size })),
     }
     const data = await Promise.all(mail.files.map((file) => this.openFile(file.id)))

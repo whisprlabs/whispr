@@ -74,9 +74,12 @@ export interface Mail {
   outside: boolean
   subject: string
   text: string
+  /** The same as a page, as its sender wrote it. Nothing in it can be trusted. */
+  html?: string | undefined
   at: number
   read: boolean
-  files: { id: string; name: string; mime: string; size: number }[]
+  /** `cid` is what the page calls a picture that came with it. */
+  files: { id: string; name: string; mime: string; size: number; cid?: string | undefined }[]
   /** How later email from outside refers to this one. */
   messageId?: string | undefined
   /** Where its sender wants answers, when that isn't the address it came from. */
@@ -88,6 +91,8 @@ export interface MailDraft {
   emails?: string[]
   subject: string
   text: string
+  /** The text is HTML. */
+  html?: boolean
 }
 
 export type ClientEventMap = {

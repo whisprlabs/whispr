@@ -8,6 +8,7 @@ import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
 import { exact, fileSize } from "../lib/format.ts"
 import { answerTo, mailPeople, othersIn, replies, type MailThread } from "../lib/mail.ts"
 import { download, toObjectUrl } from "../lib/media.ts"
+import { htmlText } from "../lib/html-text.ts"
 import { linkText } from "../lib/rich-text.tsx"
 import { Avatar } from "../ui/avatar.tsx"
 import { Badges } from "../ui/badges.tsx"
@@ -16,6 +17,7 @@ import { ReportDialog } from "./dialogs.tsx"
 import { Confirm } from "./info.tsx"
 import { Encryption, useMailFiles } from "./mail-compose.tsx"
 import { mailMenu } from "./mail-list.tsx"
+import { MailPage } from "./mail-page.tsx"
 
 export function MailRoute({ me }: { me: Me }) {
   const { id } = useParams()
@@ -136,7 +138,11 @@ function Thread({ thread, me }: { thread: MailThread; me: Me }) {
           user={user}
           messages={mails.map((mail) => ({
             senderId: mail.from.id ?? "",
-            body: `${mail.subject}\n\n${mail.text}`.slice(0, limits.bodyChars),
+            // What the page says, because its sender could have put something else in the text.
+            body: `${mail.subject}\n\n${mail.html ? htmlText(mail.html) : mail.text}`.slice(
+              0,
+              limits.bodyChars,
+            ),
             at: mail.at,
           }))}
           onClose={() => setDialog(null)}
@@ -167,7 +173,8 @@ function Letter({
   me: Me
   people: Awaited<ReturnType<typeof client.mail.people>> | undefined
 }) {
-  const { from, to, outside, text, files } = mail
+  const { from, to, outside, text, html, files } = mail
+  const [asText, setAsText] = useState(false)
   const user = mail.mine ? me : people?.find((person) => person.id === from.id)
   const body = useMemo(() => linkText(text), [text])
   const names = to.map((person) => ({
@@ -201,7 +208,25 @@ function Letter({
           </p>
         </div>
       </header>
-      {text ? (
+      {html && (
+        <Button
+          variant="ghost"
+          className="mt-2 -ml-4 max-md:min-h-11"
+          onClick={() => setAsText(!asText)}
+        >
+          {asText ? "Show as it was sent" : "Show as text"}
+        </Button>
+      )}
+      {html && !asText ? (
+        <div className="mt-2">
+          <MailPage
+            html={html}
+            files={files}
+            mine={mail.mine}
+            title={`Mail from ${mail.mine ? "you" : from.name || from.address}`}
+          />
+        </div>
+      ) : text ? (
         <div className="mt-4 max-w-[70ch] text-[0.9375rem] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
           {body}
         </div>

@@ -60,6 +60,7 @@ Theme, notification and layout choices are in local storage.
 - **Profile links** put the username after `#`, which browsers don't send to servers.
 - **Normal email isn't private on its way here.** The sender's service, whatever receives email for this server, and this server can read it until it is encrypted to your devices. That happens in memory, before anything is written. It is off until you turn it on, because an address shows that your username exists.
 - **Normal email you send isn't private either.** This server, the service that sends it, and everyone who carries it after that can read it. It shows your display name and address. The app says so before you send.
-- **Normal email is shown as text only.** Pictures in an email can tell the sender when and where you opened it, so none are loaded. Links show where they really go.
+- **Nothing in an email is loaded from the web.** Pictures there can tell the sender when and where you opened it. Only the ones that came with the email are shown. HTML is shown in a frame without scripts, and you can switch to the text. A link that names one address and leads to another shows the real one.
+- **Addresses are checked before email goes out.** This server asks its DNS server whether each domain takes email, so that one learns the domain, but not the person. Sending the email would have told it the same.
 - **Requests hide you.** Someone who writes to you for the first time gets no receipts and no presence until you accept.
 - **Deleting an account** removes the rows above at once. Copies on other people's devices stay, and so do an operator's own backups until they expire.

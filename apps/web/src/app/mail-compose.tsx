@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { attempt, client, messageOf, toast, useApp } from "../lib/client.ts"
 import { fileSize } from "../lib/format.ts"
+import { htmlText } from "../lib/html-text.ts"
+import { likelyMeant } from "../lib/mail.ts"
 import { readOutgoing, type Outgoing } from "../lib/media.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Name } from "../ui/badges.tsx"
 import { Button, ErrorNote, Field, IconButton } from "../ui/kit.tsx"
 import { useContacts } from "./dialogs.tsx"
+import { MailPage } from "./mail-page.tsx"
 
 /** Files picked for a mail, the button that picks them, and the list of what was picked. */
 export function useMailFiles() {
@@ -80,13 +83,15 @@ export function Compose() {
   const [emails, setEmails] = useState<string[]>([])
   const [subject, setSubject] = useState("")
   const [text, setText] = useState("")
+  const [html, setHtml] = useState(false)
+  const [preview, setPreview] = useState(false)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const { files, button, list } = useMailFiles()
   // The same mail keeps its id when sending is tried again, so it can't arrive twice.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const id = useMemo(() => crypto.randomUUID(), [to, emails, subject, text, files])
+  const id = useMemo(() => crypto.randomUUID(), [to, emails, subject, text, html, files])
   const sent = useRef(false)
   const nobody = to.length + emails.length === 0
   const empty = nobody && !subject && !text
@@ -98,6 +103,7 @@ export function Compose() {
         setEmails(draft.emails ?? [])
         setSubject(draft.subject)
         setText(draft.text)
+        setHtml(draft.html ?? false)
       }
       setReady(true)
     })
@@ -105,20 +111,24 @@ export function Compose() {
   useEffect(() => {
     if (!ready) return
     const save = () => {
-      if (!sent.current) void client.mail.saveDraft(empty ? null : { to, emails, subject, text })
+      if (!sent.current)
+        void client.mail.saveDraft(empty ? null : { to, emails, subject, text, html })
     }
     const timer = setTimeout(save, 300)
     return () => {
       clearTimeout(timer)
       save()
     }
-  }, [ready, empty, to, emails, subject, text])
+  }, [ready, empty, to, emails, subject, text, html])
 
   async function send() {
     setBusy(true)
     setError(undefined)
     try {
-      const mail = { id, subject: subject.trim(), text: text.trim(), files }
+      const body = html
+        ? { text: htmlText(text).slice(0, limits.mailChars), html: text }
+        : { text: text.trim() }
+      const mail = { id, subject: subject.trim(), ...body, files }
       if (emails.length > 0) await client.mail.sendEmail({ ...mail, to: emails })
       else await client.mail.send({ ...mail, to })
       sent.current = true
@@ -174,15 +184,47 @@ export function Compose() {
             maxLength={limits.subjectChars}
             onChange={(event) => setSubject(event.target.value)}
           />
-          <label className="flex min-h-48 flex-1 flex-col gap-1.5 text-sm font-medium">
-            Mail
-            <textarea
-              value={text}
-              maxLength={limits.mailChars}
-              onChange={(event) => setText(event.target.value)}
-              className="w-full flex-1 resize-none rounded-lg border bg-surface px-3 py-2.5 text-base leading-relaxed font-normal transition-colors hover:border-muted/50 focus:border-muted md:text-sm"
-            />
-          </label>
+          <div className="flex min-h-56 flex-1 flex-col gap-1.5">
+            <div className="flex items-center gap-1">
+              <label htmlFor="mail-body" className="mr-auto text-sm font-medium">
+                Mail
+              </label>
+              {html && (
+                <Button
+                  variant={preview ? "secondary" : "ghost"}
+                  className="max-md:min-h-11"
+                  aria-pressed={preview}
+                  onClick={() => setPreview(!preview)}
+                >
+                  Preview
+                </Button>
+              )}
+              <Button
+                variant={html ? "secondary" : "ghost"}
+                className="max-md:min-h-11"
+                aria-pressed={html}
+                onClick={() => {
+                  setHtml(!html)
+                  setPreview(false)
+                }}
+              >
+                Write HTML
+              </Button>
+            </div>
+            {preview ? (
+              <MailPage html={text} title="Preview of your mail" mine />
+            ) : (
+              <textarea
+                id="mail-body"
+                value={text}
+                maxLength={html ? limits.mailHtmlChars : limits.mailChars}
+                placeholder={html ? "<h1>Hello</h1>" : undefined}
+                spellCheck={!html}
+                onChange={(event) => setText(event.target.value)}
+                className={`w-full flex-1 resize-none rounded-lg border bg-surface px-3 py-2.5 text-base leading-relaxed transition-colors placeholder:text-muted hover:border-muted/50 focus:border-muted md:text-sm ${html ? "font-mono" : ""}`}
+              />
+            )}
+          </div>
           {list}
           {error && <ErrorNote>{error}</ErrorNote>}
         </div>
@@ -225,6 +267,7 @@ function People({
   const [name, setName] = useState("")
   const [error, setError] = useState<string>()
   const [looking, setLooking] = useState(false)
+  const [mistyped, setMistyped] = useState<{ typed: string; meant: string }>()
   const needle = name.trim().replace(/^@/, "").toLowerCase()
   const suggested = needle
     ? (contacts.data ?? [])
@@ -249,7 +292,8 @@ function People({
     if (chosen.length >= limits.mailRecipients) return setError(full)
     if (!chosen.some((person) => person.id === user.id)) onChange([...chosen, user])
   }
-  function addEmail(typed: string) {
+  function addEmail(typed: string, sure = false) {
+    setMistyped(undefined)
     if (!me.mail?.sends) {
       return setError("This server can't send to normal email addresses. Use a Whispr username.")
     }
@@ -260,6 +304,8 @@ function People({
     if (!address.success) return setError(address.error.issues[0]!.message)
     if (chosen.length > 0) return setError(mixed)
     if (emails.length >= limits.mailRecipients) return setError(full)
+    const meant = likelyMeant(typed)
+    if (meant && !sure) return setMistyped({ typed, meant })
     setName("")
     setError(undefined)
     if (!emails.some((email) => email.toLowerCase() === typed.toLowerCase())) {
@@ -325,6 +371,7 @@ function People({
           onChange={(event) => {
             setName(event.target.value)
             setError(undefined)
+            setMistyped(undefined)
           }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" && event.key !== ",") return
@@ -346,6 +393,25 @@ function People({
           Add
         </Button>
       </div>
+      {mistyped && (
+        <div role="alert" className="mt-2 text-sm">
+          <p className="[overflow-wrap:anywhere]">
+            Did you mean <strong className="font-medium">{mistyped.meant}</strong>?
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              className="max-md:min-h-11"
+              onClick={() => addEmail(mistyped.meant, true)}
+            >
+              Yes, use that
+            </Button>
+            <Button className="max-md:min-h-11" onClick={() => addEmail(mistyped.typed, true)}>
+              No, keep mine
+            </Button>
+          </div>
+        </div>
+      )}
       {suggested.length > 0 && (
         <ul aria-label="Matching contacts" className="mt-1.5 rounded-lg border p-1">
           {suggested.map((user) => (

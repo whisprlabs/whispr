@@ -1,6 +1,6 @@
 import type { Mail } from "@whispr/sdk"
 import { expect, it } from "vitest"
-import { mailPeople, othersIn, threadsOf } from "../src/lib/mail.ts"
+import { likelyMeant, mailPeople, othersIn, threadsOf } from "../src/lib/mail.ts"
 import { linkText } from "../src/lib/rich-text.tsx"
 
 const ann = { id: "a", name: "Ann", address: "ann" }
@@ -47,4 +47,30 @@ it("links addresses in a long hostile mail without stalling", () => {
   const started = performance.now()
   void linkText("**a ~~b ```".repeat(9000))
   expect(performance.now() - started).toBeLessThan(200)
+})
+
+it("spots mistyped addresses, and leaves real ones alone", () => {
+  for (const [typed, meant] of [
+    ["ann@gmail.con", "ann@gmail.com"],
+    ["ann@Shop.CON", "ann@Shop.com"],
+    ["ann@gmial.com", "ann@gmail.com"],
+    ["ann@gmial.con", "ann@gmail.com"],
+    ["ann@gmail.co", "ann@gmail.com"],
+    ["ann@hotmal.com", "ann@hotmail.com"],
+    ["ann@example.ogr", "ann@example.org"],
+  ]) {
+    expect(likelyMeant(typed!)).toBe(meant)
+  }
+  for (const real of [
+    "ann@gmail.com",
+    "ann@GMAIL.com",
+    "ann@mail.com",
+    "ann@ymail.com",
+    "ann@email.com",
+    "ann@example.co",
+    "ann@yahoo.co.uk",
+    "ann@con.com",
+  ]) {
+    expect(likelyMeant(real)).toBeUndefined()
+  }
 })

@@ -104,6 +104,13 @@ it("signs in and sends it as the person, with files and threads", async () => {
   expect(raw).not.toMatch(/X-Mailer|nodemailer/i)
 })
 
+it("sends HTML next to the text", async () => {
+  await sendEmail(config(), email({ html: "<b>bold</b>" }))
+  const [{ raw }] = sent as [(typeof sent)[0]]
+  expect(raw).toContain("multipart/alternative")
+  expect(raw).toMatch(/text\/plain[\s\S]*\r\ntext\r\n[\s\S]*text\/html[\s\S]*<b>bold<\/b>/)
+})
+
 it("explains a refusal", async () => {
   const send = (more = {}) => sendEmail(config(), email(more))
   refuse = { rcpt: { "a@example.org": 550 } }

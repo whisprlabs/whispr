@@ -27,12 +27,15 @@ const messageId = z
   .string()
   .max(300)
   .regex(/^<[^<>\s]+>$/)
+/** The same mail as a page. Whoever can't show it, or doesn't want to, has the text. */
+const html = z.string().max(limits.mailHtmlChars).optional()
 /** To normal addresses. The server can read this one, because it has to send it readable. */
 export const emailBody = z.object({
   id: uuid,
   to: z.array(emailAddress).min(1).max(limits.mailRecipients),
   subject: z.string().max(limits.subjectChars),
   text: z.string().max(limits.mailChars),
+  html,
   files: z
     .array(
       z.object({
@@ -71,6 +74,7 @@ export const mailContent = z.discriminatedUnion("t", [
     thread: uuid,
     subject: z.string().max(limits.subjectChars),
     text: z.string().max(limits.mailChars),
+    html,
     files,
   }),
   /** My other devices' copy of an email I sent outside. Only honoured from myself. */
@@ -84,6 +88,7 @@ export const mailContent = z.discriminatedUnion("t", [
     messageId,
     subject: z.string().max(limits.subjectChars),
     text: z.string().max(limits.mailChars),
+    html,
     files,
   }),
   /** One of my devices tells the others what I read or deleted. Only honoured from myself. */

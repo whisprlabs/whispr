@@ -23,6 +23,7 @@ export const limits = {
   mailMarks: 500,
   subjectChars: 200,
   mailChars: 100_000,
+  mailHtmlChars: 500_000,
   /** One mail with its files, sealed. */
   mailBytes: 25 * 1024 * 1024,
   /** The files in an email to the outside, which grow by a third on the way. */

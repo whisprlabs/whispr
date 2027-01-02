@@ -41,6 +41,8 @@ const env = {
   MAIL_SECRET: "only-for-trying-whispr-on-this-computer",
   // Nothing listens there unless you, or a browser test, start something that does.
   MAIL_SEND_URL: "http://127.0.0.1:4611",
+  // Nothing answers, so made-up addresses work. Nothing really goes out.
+  MAIL_DNS: "127.0.0.1:4612",
   ...process.env,
 }
 // The browser tests promote an administrator, which only the command line can do.

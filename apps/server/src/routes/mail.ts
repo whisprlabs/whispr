@@ -20,7 +20,7 @@ import { and, eq, inArray, isNotNull, isNull, notExists, sum } from "drizzle-orm
 import type { FastifyInstance } from "fastify"
 import { approved } from "../auth.ts"
 import type { Context } from "../context.ts"
-import { sendEmail } from "../email.ts"
+import { checkDomains, sendEmail } from "../email.ts"
 import { HttpError, isUniqueViolation, notFound } from "../errors.ts"
 import { allows, blockedEitherWay, contactOf, privacyOf, publicUser } from "../people.ts"
 import { sha256 } from "../secrets.ts"
@@ -263,6 +263,8 @@ export function mailRoutes(app: FastifyInstance, ctx: Context) {
       if (!address) {
         throw new HttpError(409, "conflict", "Turn on your address in Settings, Mail first")
       }
+      limiter.hit("mail-check", userId, 200, 3600)
+      await checkDomains(config, to)
       for (const _ of to) limiter.hit("mail-email", userId, limits.emailsPerDay, 86_400)
 
       return sendEmail(config, {
@@ -270,6 +272,7 @@ export function mailRoutes(app: FastifyInstance, ctx: Context) {
         to,
         subject: body.subject.replace(/\p{Cc}+/gu, " ") || "No subject",
         text: body.text || " ",
+        ...(body.html && { html: body.html }),
         attachments: body.files.map((file) => ({
           content: file.data,
           filename: file.name,
