@@ -85,7 +85,7 @@ Each person can write to 50 addresses a day. Only verified accounts can send, bu
    openssl pkcs8 -topk8 -nocrypt -in dkim.pem -outform DER | base64 -w0
    ```
 
-4. In DNS, add a TXT record `whispr._domainkey` with `v=DKIM1; k=rsa; p=` and the public half after it: `openssl pkey -in dkim.pem -pubout -outform DER | base64 -w0`. Add `ip4:` and the server's public address to the domain's SPF record.
+4. In DNS, add a TXT record `whispr._domainkey` with `v=DKIM1; k=rsa; p=` and the public half after it: `openssl pkey -in dkim.pem -pubout -outform DER | base64 -w0`. If nobody else sends email from that server, also add `ip4:` and its public address to the domain's SPF record. On a shared one that would let the others send as you, and the signature is enough.
 5. In Whispr's `.env`, set `MAIL_SEND_URL=smtp://` and then `LISTEN` with `:2525` after it. Run the `up -d` command again.
 
 If you already have a mail server, use `MAIL_SEND_URL=smtps://user:password@mail.example.org` instead. Percent-encode the user and password, so `@` becomes `%40`. The account has to be allowed to send as every address on your domain. Leave out `MAIL_DKIM_KEY` if that server signs.
