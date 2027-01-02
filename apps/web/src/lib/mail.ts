@@ -40,3 +40,44 @@ export const answerTo = ({ last }: MailThread) =>
 
 /** Answers being written, by thread. They last until the page closes. */
 export const replies = new Map<string, string>()
+
+/** Endings nobody can own, and what people meant. */
+const ENDINGS: Record<string, string> = {
+  ...Object.fromEntries("con cmo ocm comm coom vom xom cpm".split(" ").map((end) => [end, "com"])),
+  ...Object.fromEntries("ney nte ent nett".split(" ").map((end) => [end, "net"])),
+  ...Object.fromEntries("ogr rog orgg".split(" ").map((end) => [end, "org"])),
+}
+const COMMON =
+  "gmail.com googlemail.com outlook.com hotmail.com yahoo.com icloud.com proton.me protonmail.com".split(
+    " ",
+  )
+/** Real services that look like a mistyped one of those. */
+const REAL = new Set(["mail.com", "ymail.com", "email.com"])
+
+/** One letter too many, missing or wrong, or two swapped. */
+function oneOff(a: string, b: string) {
+  let start = 0
+  while (start < a.length && a[start] === b[start]) start++
+  let end = 0
+  const most = Math.min(a.length, b.length) - start
+  while (end < most && a.at(-1 - end) === b.at(-1 - end)) end++
+  const [left, right] = [a.slice(start, a.length - end), b.slice(start, b.length - end)]
+  return (
+    Math.max(left.length, right.length) === 1 ||
+    (left.length === 2 && left === [...right].reverse().join(""))
+  )
+}
+
+/** The address someone probably meant, when this one looks mistyped. */
+export function likelyMeant(address: string): string | undefined {
+  const at = address.lastIndexOf("@") + 1
+  const typed = address.slice(at)
+  const fixed = typed.replace(/[^.]+$/, (end) => ENDINGS[end.toLowerCase()] ?? end)
+  const domain = fixed.toLowerCase()
+  const near =
+    COMMON.includes(domain) || REAL.has(domain)
+      ? undefined
+      : COMMON.find((common) => oneOff(domain, common))
+  const meant = near ?? fixed
+  return meant === typed ? undefined : address.slice(0, at) + meant
+}

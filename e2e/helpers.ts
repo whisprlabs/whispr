@@ -26,7 +26,9 @@ export function watch(page: Page, problems: string[]) {
   page.on("console", (message) => {
     // Chrome logs every 4xx answer as an error, and some tests cause those on purpose.
     const expected = /Failed to load resource/.test(message.text())
-    if (message.type() === "error" && !expected) problems.push(message.text())
+    // Reaching into a frame without scripts logs this too, so a test has to look for it first.
+    const ours = /^Blocked script execution in 'about:srcdoc'/.test(message.text())
+    if (message.type() === "error" && !expected && !ours) problems.push(message.text())
   })
 }
 

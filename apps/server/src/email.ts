@@ -1,3 +1,4 @@
+import { Resolver } from "node:dns/promises"
 import { createTransport } from "nodemailer"
 import type { Config } from "./config.ts"
 import { HttpError } from "./errors.ts"
@@ -7,6 +8,7 @@ export interface Email {
   to: string[]
   subject: string
   text: string
+  html?: string
   attachments: { content: string; filename: string; type: string; disposition: "attachment" }[]
   headers: Record<string, string>
 }
@@ -29,6 +31,42 @@ const REFUSALS: Record<string, () => HttpError> = {
     new HttpError(429, "rate_limited", "Too much email at once. Try again in a minute."),
   E_DAILY_LIMIT_EXCEEDED: () =>
     new HttpError(429, "rate_limited", "This server has sent all the email it can today"),
+}
+
+/** Why a domain can't get email, if that is certain. */
+async function whyNot(dns: Resolver, domain: string) {
+  const code = (error: unknown) => (error as { code?: string }).code
+  try {
+    const servers = await dns.resolveMx(domain)
+    // One without a name is how a domain says that it takes no email.
+    return servers.some(({ exchange }) => exchange && exchange !== ".") ? undefined : "refuses"
+  } catch (error) {
+    if (code(error) === "ENOTFOUND") return "missing"
+    // No answer says nothing about the domain. Whoever delivers it will find out.
+    if (code(error) !== "ENODATA") return undefined
+  }
+  // Without a mail server of its own, a domain gets email at its address.
+  const found = await Promise.allSettled([dns.resolve4(domain), dns.resolve6(domain)])
+  const none = found.every((one) => one.status === "rejected" && code(one.reason) === "ENODATA")
+  return none ? "refuses" : undefined
+}
+/** Stops email to domains that can't get it, such as gmail.con, before any of it goes out. */
+export async function checkDomains({ MAIL_DNS }: Config, to: string[]) {
+  const dns = new Resolver({ timeout: 2000, tries: 2 })
+  if (MAIL_DNS) dns.setServers([MAIL_DNS])
+  const domains = new Map(to.map((address) => [address.split("@")[1]!.toLowerCase(), address]))
+  await Promise.all(
+    [...domains].map(async ([domain, address]) => {
+      const why = await whyNot(dns, domain)
+      if (!why) return
+      const what = why === "missing" ? `There's no ${domain}` : `${domain} doesn't take email`
+      throw new HttpError(
+        400,
+        "bad_request",
+        `${what}, so ${address} can't get email. Check the spelling. Nothing was sent.`,
+      )
+    }),
+  )
 }
 
 /** Hands one email to a mail server, which delivers it and tells the sender if it can't. */

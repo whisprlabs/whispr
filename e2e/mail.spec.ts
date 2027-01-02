@@ -8,6 +8,7 @@ interface Sent {
   to: string[]
   subject: string
   text: string
+  html?: string
   attachments: { filename: string }[]
   headers: Record<string, string>
 }
@@ -116,11 +117,15 @@ test("a draft waits, and wrong recipients are explained", async ({ browser }) =>
   await expect(page.getByLabel("Subject")).toHaveValue("")
 })
 
-test("normal email arrives as text, with nothing loaded or run", async ({ browser }) => {
+test("normal email shows as sent or as text, with nothing loaded or run", async ({ browser }) => {
   const ann = await member(browser, "Ann")
   const { page, username } = ann
   watch(page, problems)
   const asked: string[] = []
+  const logged: string[] = []
+  page.on("console", (message) => {
+    if (/Blocked|Refused|violates/i.test(message.text())) logged.push(message.text())
+  })
   page.on("request", (request) => asked.push(request.url()))
   expect(await arrive(username, "Subject: Early\r\n\r\nhi")).toBe(404)
 
@@ -129,11 +134,15 @@ test("normal email arrives as text, with nothing loaded or run", async ({ browse
   await page.getByRole("switch", { name: "Use normal email" }).click()
   await expect(page.getByText(`${username}@mail.localhost`, { exact: true })).toBeVisible()
 
-  const html = `<head><style>p{color:red}</style><title>t</title></head><body>
+  const html = `<head><style>p{color:rgb(200, 0, 0);background:url(http://tracker.example/a.png)}@import "http://tracker.example/b.css";</style><link rel="preconnect" href="http://tracker.example"><meta http-equiv="refresh" content="0;url=http://evil.example/r"><title>t</title></head><body>
     <div style="display:none">hidden preview</div><h1>Your order</h1><p>It   is on
     its way.<br>Thanks</p><ul><li>Lamp</li></ul><script>document.title="run"</script>
     <img src="http://tracker.example/open.gif" onerror="document.title='run'" alt="Our logo">
-    <a href="http://evil.example/x">https://bank.example</a><a href="javascript:alert(1)">Press</a>`
+    <a href="http://evil.example/x">https://bank.example</a><a href="javascript:alert(1)">Press</a>
+    <img src="/favicon.ico" alt="Ours"><iframe src="http://evil.example/f"></iframe>
+    <form action="http://evil.example/p"><input name="password"><button>Sign in</button></form>
+    <p style="background:url('http://tracker.example/c.png')" onclick="document.title='run'">Bye</p>
+    <div style="height:100vh">Tall</div>`
   const raw = `From: "Shop" <orders@shop.example>\r\nSubject: Order 12\r\nContent-Type: text/html\r\n\r\n${html}`
   expect(await arrive(`${username}+shop`, raw)).toBe(200)
   await openMail(page)
@@ -141,6 +150,35 @@ test("normal email arrives as text, with nothing loaded or run", async ({ browse
     .getByRole("link", { name: /Shop.*Order 12/ })
     .click()
   const article = page.getByRole("article")
+  const shown = () =>
+    page.waitForFunction(() =>
+      document.querySelector("iframe")?.contentDocument?.body?.textContent?.includes("Your order"),
+    )
+  await shown()
+  await page.waitForTimeout(500)
+  // The test recorder causes one in every frame without scripts. The mail itself must add none.
+  expect(logged.length).toBeLessThanOrEqual(1)
+  const letter = page.frameLocator('iframe[title="Mail from Shop"]')
+  await expect(letter.getByRole("heading", { name: "Your order" })).toBeVisible()
+  await expect(letter.getByText("It is on its way.")).toHaveCSS("color", "rgb(200, 0, 0)")
+  await expect(letter.getByText("https://bank.example (evil.example)")).toHaveAttribute(
+    "href",
+    "http://evil.example/x",
+  )
+  await letter.getByText("Bye").click()
+  await expect(letter.locator("script, link, iframe, input, button, [onerror]")).toHaveCount(0)
+  await expect(letter.getByText("Press")).not.toHaveAttribute("href")
+  await expect(page.getByText("Pictures from the web aren't shown")).toBeVisible()
+  const popup = page.waitForEvent("popup")
+  await page.context().route("http://evil.example/**", (route) => route.fulfill({ body: "there" }))
+  await letter.getByText("https://bank.example").click()
+  await (await popup).close()
+  asked.length = 0
+  await page.reload()
+  await expect(letter.getByRole("heading", { name: "Your order" })).toBeVisible()
+  expect((await page.locator("iframe").boundingBox())!.height).toBeLessThan(1000)
+
+  await page.getByRole("button", { name: "Show as text" }).click()
   await expect(article).toContainText("Your order")
   const text = await article.innerText()
   expect(text).toContain("It is on its way.\nThanks\n\n- Lamp")
@@ -153,6 +191,19 @@ test("normal email arrives as text, with nothing loaded or run", async ({ browse
   await expect(page.getByPlaceholder("Reply to orders@shop.example")).toBeVisible()
   expect(asked.filter((url) => /tracker|evil|bank/.test(url))).toEqual([])
   await expect(page).not.toHaveTitle("run")
+
+  const dot =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  const related = [
+    'From: "Shop" <orders@shop.example>\r\nSubject: Logo\r\nContent-Type: multipart/related; boundary="b"\r\n',
+    '--b\r\nContent-Type: text/html\r\n\r\n<h1>Ours</h1><img src="cid:logo@shop" alt="Logo">',
+    `--b\r\nContent-Type: image/png\r\nContent-ID: <logo@shop>\r\nContent-Transfer-Encoding: base64\r\n\r\n${dot}\r\n--b--`,
+  ].join("\r\n")
+  expect(await arrive(username, related)).toBe(200)
+  await list(page).getByRole("link", { name: /Logo/ }).click()
+  const logo = page.frameLocator("iframe").getByRole("img", { name: "Logo" })
+  await expect.poll(() => logo.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(1)
+  await expect(page.getByText("Pictures from the web aren't shown")).toHaveCount(0)
 
   await page.getByRole("link", { name: "Settings" }).click()
   await page
@@ -256,6 +307,13 @@ test.describe("the address that shows only mail", () => {
     }
 
     await main.getByRole("link", { name: "Write" }).click()
+    await page.getByLabel("To", { exact: true }).fill("friend@gmail.con")
+    await page.getByLabel("To", { exact: true }).press("Enter")
+    await expect(page.getByText("Did you mean friend@gmail.com?")).toBeVisible()
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("typo.png") })
+    await page.getByRole("button", { name: "Yes, use that" }).click()
+    await page.getByRole("button", { name: "Remove friend@gmail.com" }).click()
     await page.getByLabel("To", { exact: true }).fill("Friend@example.org")
     await page.getByLabel("To", { exact: true }).press("Enter")
     await expect(page.getByText("Normal email, not end-to-end encrypted")).toBeVisible()
@@ -328,7 +386,40 @@ test.describe("the address that shows only mail", () => {
       await expect(ann.page.getByRole("article").getByText(text)).toBeVisible()
     }
 
+    const html =
+      '<h1 style="color:#0a5c36">Menu</h1><p>Soup and <b>bread</b>, see <a href="https://example.org/menu">the menu</a>.</p>'
+    await main.getByRole("link", { name: "Write" }).click()
+    await page.getByLabel("To", { exact: true }).fill("friend@example.org")
+    await page.getByLabel("To", { exact: true }).press("Enter")
+    await page.getByLabel("Subject").fill("Menu")
+    await page.getByRole("button", { name: "Write HTML" }).click()
+    await page.getByRole("textbox", { name: "Mail", exact: true }).fill(html)
+    await page.getByRole("button", { name: "Preview" }).click()
+    const shown = page.frameLocator('iframe[title="Preview of your mail"]')
+    await expect(shown.getByRole("heading", { name: "Menu" })).toBeVisible()
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("html-write.png") })
+    await page.getByRole("button", { name: "Send mail" }).click()
+    await expect(
+      page.frameLocator('iframe[title="Mail from you"]').getByRole("heading", { name: "Menu" }),
+    ).toBeVisible()
+    expect(sent[2]).toMatchObject({
+      html,
+      text: expect.stringContaining("Soup and bread"),
+    })
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("html-thread.png") })
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations,
+    ).toEqual([])
+
     await page.setViewportSize({ width: 390, height: 844 })
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("html-phone.png") })
     await page.goto(`${MAIL}/mail`)
     await expect(list(page).getByRole("link", { name: /Lunch/ })).toBeVisible()
     await settled(page)

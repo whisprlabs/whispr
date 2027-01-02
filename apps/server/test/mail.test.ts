@@ -374,6 +374,19 @@ describe("email from outside", () => {
     expect(firstMail.from.address).toBe("unknown sender")
     expect(mailed(xia, "Second")!.thread).toBe(firstMail.thread)
     expect(mailed(xia, "Page")!.text).toBe("<p>Hi</p>")
+    // Looks the same as text, so it stays text.
+    expect(mailed(xia, "Page")!.html).toBeUndefined()
+
+    const page = [
+      'Content-Type: multipart/related; boundary="b"\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n<img src="cid:logo@shop">\r\n--b',
+      "Content-Type: image/png\r\nContent-ID: <logo@shop>\r\nContent-Disposition: inline\r\n\r\nabc\r\n--b--",
+    ].join("\r\n")
+    await arrive(`xia@${DOMAIN}`, `Subject: Pictures\r\n${page}`)
+    await until(() => mailed(xia, "Pictures"), "the one with a picture")
+    expect(mailed(xia, "Pictures")).toMatchObject({
+      html: expect.stringContaining('<img src="cid:logo@shop">') as string,
+      files: [{ mime: "image/png", cid: "logo@shop" }],
+    })
   })
 
   it("never gives an address to a second person", async () => {

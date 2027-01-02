@@ -63,6 +63,8 @@ const env = z
         })
         .optional(),
     ),
+    /** The DNS server to ask whether a domain takes email. Tests set it, otherwise the system knows. */
+    MAIL_DNS: optional,
     /** Signs what goes to a mail server, for the DNS record whispr._domainkey. PKCS #8 in base64. */
     MAIL_DKIM_KEY: optional.pipe(
       z
