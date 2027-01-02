@@ -56,6 +56,13 @@ export class NetworkError extends Error {
 
 export type Progress = (fraction: number) => void
 
+export interface RecoverByEmail {
+  username: string
+  emailCode: string
+  newPassword: string
+  /** From the authenticator app. */
+  code?: string
+}
 export class Api {
   readonly #transport: Transport
 
@@ -112,6 +119,10 @@ export class Api {
     this.#json<AuthResult>("POST", "/auth/passkey", body)
   recover = (body: { username: string; code: string; newPassword: string; device: NewDevice }) =>
     this.#json<AuthResult>("POST", "/auth/recover", body)
+  sendRecoveryCode = (username: string, email: string) =>
+    this.#json("POST", "/auth/recover/email/code", { username, email })
+  recoverByEmail = (body: RecoverByEmail & { device: NewDevice }) =>
+    this.#json<AuthResult>("POST", "/auth/recover/email", body)
   logout = () => this.#json("POST", "/auth/logout")
 
   me = () => this.#json<Me>("GET", "/me")
@@ -123,6 +134,12 @@ export class Api {
   turnOnTwoStep = (body: { password: string; secret: string; code: string }) =>
     this.#json("PUT", "/me/two-step", body)
   turnOffTwoStep = (password: string) => this.#json("POST", "/me/two-step/off", { password })
+  addRecoveryEmail = (password: string, email: string) =>
+    this.#json("POST", "/me/recovery-email", { password, email })
+  confirmRecoveryEmail = (emailCode: string) =>
+    this.#json("POST", "/me/recovery-email/confirm", { emailCode })
+  removeRecoveryEmail = (password: string) =>
+    this.#json("POST", "/me/recovery-email/off", { password })
   passkeys = () => this.#json<Passkey[]>("GET", "/me/passkeys")
   passkeyOptions = (password: string) =>
     this.#json<PublicKeyCredentialCreationOptionsJSON>("POST", "/me/passkeys/options", { password })

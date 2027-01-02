@@ -4,6 +4,7 @@ import {
   addPasskeyBody,
   changePasswordBody,
   defaultPrivacy,
+  emailCodeBody,
   idParams,
   keyPackagesBody,
   limits,
@@ -12,6 +13,9 @@ import {
   passwordConfirmBody,
   profileBody,
   recoverBody,
+  recoverByEmailBody,
+  recoverCodeBody,
+  recoveryEmailBody,
   registerBody,
   twoStepBody,
   type AuthResult,
@@ -24,16 +28,35 @@ import { and, count, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
 import type { FastifyInstance, FastifyReply } from "fastify"
 import { approved, clearSession, signedIn, startSession } from "../auth.ts"
 import { clientAddress, type Context } from "../context.ts"
+import { checkDomains } from "../email.ts"
 import { HttpError, isUniqueViolation, notFound } from "../errors.ts"
 import { ownerOf, savePasskey, setupOptions, signInOptions } from "../passkeys.ts"
 import { announce, conversationAudience, privacyOf, publicUser } from "../people.ts"
+import {
+  checkCode,
+  fingerprint,
+  noSuchCode,
+  offersRecoveryEmail,
+  sendCode,
+  spendEmailCode,
+} from "../recovery-email.ts"
 import { hashPassword, hashRecoveryCode, newRecoveryCode, verifyPassword } from "../secrets.ts"
 import { stepOf } from "../two-step.ts"
 import { leaveConversation } from "./conversations.ts"
 import { mailSettings } from "./mail.ts"
 
-const { blobs, contacts, devices, keyPackages, members, passkeys, recoveryCodes, sessions, users } =
-  schema
+const {
+  blobs,
+  contacts,
+  devices,
+  emailCodes,
+  keyPackages,
+  members,
+  passkeys,
+  recoveryCodes,
+  sessions,
+  users,
+} = schema
 type User = typeof users.$inferSelect
 const badLogin = () => new HttpError(401, "unauthorized", "Wrong username or password")
 const usernameTaken = () => new HttpError(409, "username_taken", "That username is taken")
@@ -56,6 +79,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
       deviceApproved: device!.approvedAt !== null,
       recoveryCodesLeft: codes!.left,
       twoStep: user!.totpSecret !== null,
+      recoveryEmail: offersRecoveryEmail(config) ? user!.recoveryEmail !== null : null,
       mail: await mailSettings(ctx, userId),
     }
   }
@@ -166,6 +190,19 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
     for (const { id } of revoked) await tx.delete(sessions).where(eq(sessions.deviceId, id))
     return revoked.map((row) => row.id)
   }
+  /** Leaves one device and no passkeys, for someone who got back in. Returns the devices it ended. */
+  async function startOver(
+    tx: Transaction,
+    userId: string,
+    device: NewDevice,
+    reply: FastifyReply,
+  ) {
+    await tx.delete(passkeys).where(eq(passkeys.userId, userId))
+    const revoked = await revokeOthers(tx, userId, device.id)
+    await addDevice(tx, userId, device, true)
+    await startSession(tx, reply, device.id)
+    return revoked
+  }
   const disconnect = (userId: string, deviceIds: string[]) => {
     for (const deviceId of deviceIds) state.publish([userId], { t: "revoked", deviceId })
   }
@@ -248,17 +285,62 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
       // For a lost phone as much as a forgotten password, and nobody else keeps a way in.
       await tx
         .update(users)
-        .set({ passwordHash, totpSecret: null, totpStep: null })
+        .set({ passwordHash, totpSecret: null, totpStep: null, recoveryEmail: null })
         .where(eq(users.id, user.id))
-      await tx.delete(passkeys).where(eq(passkeys.userId, user.id))
-      const revokedIds = await revokeOthers(tx, user.id, body.device.id)
-      await addDevice(tx, user.id, body.device, true)
-      await startSession(tx, reply, body.device.id)
-      return { userId: user.id, revoked: revokedIds }
+      await tx.delete(emailCodes).where(eq(emailCodes.userId, user.id))
+      return { userId: user.id, revoked: await startOver(tx, user.id, body.device, reply) }
     })
     disconnect(userId, revoked)
     await rosterChanged(userId)
     return { me: await loadMe(userId, body.device.id) }
+  })
+
+  const requireRecoveryEmail = () => {
+    if (!offersRecoveryEmail(config)) throw notFound("This server doesn't do recovery by email")
+  }
+
+  app.post("/auth/recover/email/code", async (request) => {
+    requireRecoveryEmail()
+    limiter.hit("recover-email", clientAddress(config, request), 20, 3600)
+    const { username, email } = recoverCodeBody.parse(request.body)
+    // Before looking, so that running into it says nothing about who uses which address.
+    limiter.hit("email-to", email.toLowerCase(), 5, 3600)
+    const [user] = await db.select().from(users).where(eq(users.username, username))
+    if (user?.recoveryEmail && user.recoveryEmail === fingerprint(config, user.id, email)) {
+      // Not waited for, because the time it takes would give away that the address is right.
+      sendCode(ctx, user.id, "recover", email).catch(() =>
+        // The reason can contain the address.
+        request.log.warn("A recovery code couldn't be sent"),
+      )
+    }
+    return { ok: true }
+  })
+
+  app.post("/auth/recover/email", async (request, reply): Promise<AuthResult> => {
+    requireRecoveryEmail()
+    limiter.hit("recover-email", clientAddress(config, request), 20, 3600)
+    const body = recoverByEmailBody.parse(request.body)
+    const [user] = await db.select().from(users).where(eq(users.username, body.username))
+    if (!user) throw noSuchCode()
+    const sent = await checkCode(ctx, user.id, "recover", body.emailCode)
+    if (sent.fingerprint !== user.recoveryEmail) throw noSuchCode()
+    refuseSuspended(user)
+    // Email alone must not be a way around the second step.
+    if (user.totpSecret) {
+      if (!body.code) {
+        throw new HttpError(401, "code_needed", "This account also needs your authenticator's code")
+      }
+      await spendCode(user.id, user.totpSecret, body.code)
+    }
+    const passwordHash = await hashPassword(body.newPassword)
+    const revoked = await db.transaction(async (tx) => {
+      await spendEmailCode(tx, sent)
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id))
+      return startOver(tx, user.id, body.device, reply)
+    })
+    disconnect(user.id, revoked)
+    await rosterChanged(user.id)
+    return { me: await loadMe(user.id, body.device.id) }
   })
 
   app.post("/auth/logout", async (request, reply) => {
@@ -356,6 +438,51 @@ export function accountRoutes(app: FastifyInstance, ctx: Context) {
       .update(users)
       .set({ totpSecret: null, totpStep: null })
       .where(eq(users.id, auth.userId))
+    return { ok: true }
+  })
+
+  app.post("/me/recovery-email", async (request) => {
+    const auth = approved(request)
+    requireRecoveryEmail()
+    const { password, email } = recoveryEmailBody.parse(request.body)
+    await confirmPassword(auth.userId, password)
+    if (email.toLowerCase().endsWith(`@${config.MAIL_DOMAIN}`)) {
+      throw new HttpError(
+        400,
+        "bad_request",
+        "Use an address somewhere else. You couldn't read this one while you're locked out.",
+      )
+    }
+    limiter.hit("email-add", auth.userId, 5, 86_400)
+    limiter.hit("email-add-address", clientAddress(config, request), 10, 86_400)
+    limiter.hit("email-to", email.toLowerCase(), 5, 3600)
+    await checkDomains(config, [email])
+    await sendCode(ctx, auth.userId, "add", email)
+    return { ok: true }
+  })
+
+  app.post("/me/recovery-email/confirm", async (request) => {
+    const auth = approved(request)
+    requireRecoveryEmail()
+    const { emailCode } = emailCodeBody.parse(request.body)
+    const sent = await checkCode(ctx, auth.userId, "add", emailCode)
+    await db.transaction(async (tx) => {
+      await spendEmailCode(tx, sent)
+      await tx
+        .update(users)
+        .set({ recoveryEmail: sent.fingerprint })
+        .where(eq(users.id, auth.userId))
+    })
+    return { ok: true }
+  })
+
+  app.post("/me/recovery-email/off", async (request) => {
+    const auth = approved(request)
+    await confirmPassword(auth.userId, passwordConfirmBody.parse(request.body).password)
+    await db.transaction(async (tx) => {
+      await tx.delete(emailCodes).where(eq(emailCodes.userId, auth.userId))
+      await tx.update(users).set({ recoveryEmail: null }).where(eq(users.id, auth.userId))
+    })
     return { ok: true }
   })
 

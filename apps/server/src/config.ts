@@ -73,6 +73,8 @@ const env = z
         .transform(toPem)
         .optional(),
     ),
+    /** Lets people add a recovery email. Keep it: without it, the ones they added stop working. */
+    RECOVERY_KEY: optional.pipe(z.string().min(32).optional()),
     /** A second address of this server that shows only mail. */
     MAIL_ORIGIN: optional.pipe(origin.optional()),
   })
@@ -85,6 +87,9 @@ const env = z
       message: "MAIL_SEND_URL and MAIL_ORIGIN need MAIL_DOMAIN",
     },
   )
+  .refine(({ RECOVERY_KEY, MAIL_SEND_URL }) => !RECOVERY_KEY || MAIL_SEND_URL, {
+    message: "RECOVERY_KEY needs MAIL_SEND_URL",
+  })
   .refine(
     ({ ORIGIN, OLD_ORIGIN, MAIL_ORIGIN }) =>
       !MAIL_ORIGIN || ![ORIGIN, OLD_ORIGIN].includes(MAIL_ORIGIN),

@@ -41,7 +41,7 @@ import { CodeList } from "./auth.tsx"
 import { Confirm } from "./info.tsx"
 import { MessageRow } from "./message.tsx"
 import { MOVE, MoveDialog, Print } from "./move.tsx"
-import { Passkeys, TwoStep } from "./sign-in-settings.tsx"
+import { Passkeys, RecoveryEmail, TwoStep } from "./sign-in-settings.tsx"
 
 const SECTIONS = [
   ["profile", "Profile", UserRound, Profile],
@@ -285,6 +285,14 @@ function Account({ me }: { me: Me }) {
       >
         <Passkeys />
       </Block>
+      {typeof me.recoveryEmail === "boolean" && (
+        <Block
+          title="Recovery email (optional)"
+          description="You don't need one. With it, if you forget your password, we mail you a code to choose a new one. We never store the address, only a scrambled version that can't be read."
+        >
+          <RecoveryEmail on={me.recoveryEmail} />
+        </Block>
+      )}
       <Block
         title="Recovery codes"
         description={`${me.recoveryCodesLeft} left. Making new ones cancels the old ones.`}

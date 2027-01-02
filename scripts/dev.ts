@@ -40,6 +40,7 @@ const env = {
   MAIL_DOMAIN: "mail.localhost",
   MAIL_SECRET: "only-for-trying-whispr-on-this-computer",
   // Nothing listens there unless you, or a browser test, start something that does.
+  RECOVERY_KEY: "only-for-trying-whispr-on-this-computer",
   MAIL_SEND_URL: "http://127.0.0.1:4611",
   // Nothing answers, so made-up addresses work. Nothing really goes out.
   MAIL_DNS: "127.0.0.1:4612",

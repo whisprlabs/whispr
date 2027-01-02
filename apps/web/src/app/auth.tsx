@@ -10,9 +10,9 @@ import { Button, Field } from "../ui/kit.tsx"
 import { Mark, Wordmark } from "../ui/logo.tsx"
 import { Voice } from "../ui/motion.tsx"
 import { PasswordDialog } from "../ui/password-dialog.tsx"
-import { CodeField } from "./sign-in-settings.tsx"
+import { CodeField, EmailCodeField } from "./sign-in-settings.tsx"
 
-type Mode = "login" | "register" | "recover"
+type Mode = "login" | "register" | "recover" | "email"
 
 export function AuthScreen() {
   const [mode, setMode] = useState<Mode>(
@@ -21,10 +21,13 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [needsCode, setNeedsCode] = useState(false)
+  /** Who a code was mailed for. */
+  const [mailed, setMailed] = useState<string>()
 
   const go = (next: Mode) => {
     setMode(next)
     setNeedsCode(false)
+    setMailed(undefined)
     setError(undefined)
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -45,6 +48,23 @@ export function AuthScreen() {
           { username, password: form.password!, ...(form.code && { code: form.code }) },
           deviceName(),
         )
+      } else if (mode === "email") {
+        if (!mailed) {
+          await client.api.sendRecoveryCode(username, form.email!.trim())
+          setMailed(username)
+          setBusy(false)
+          return
+        }
+        await client.recoverByEmail(
+          {
+            username: mailed,
+            emailCode: form.emailCode!,
+            newPassword: form.password!,
+            ...(form.code && { code: form.code }),
+          },
+          deviceName(),
+        )
+        toast("Password changed. Your other devices were signed out.")
       } else {
         await client.recover(
           { username, code: form.code!, newPassword: form.password! },
@@ -76,6 +96,10 @@ export function AuthScreen() {
     login: { title: isMail ? "Sign in to your mail" : "Sign in", action: "Sign in" },
     register: { title: "Create your account", action: "Create account" },
     recover: { title: "Use a recovery code", action: "Reset password" },
+    email: {
+      title: mailed ? "Check your email" : "Use your recovery email",
+      action: mailed ? "Reset password" : "Send code",
+    },
   }[mode]
 
   return (
@@ -86,26 +110,44 @@ export function AuthScreen() {
         </a>
         <h1 className="mb-1 text-xl font-semibold">{copy.title}</h1>
         <p className="mb-6 text-sm text-muted">
-          {mode === "register" && "No email and no phone number. Just pick a name."}
+          {mode === "register" && "You don't need an email or a phone number. Just pick a name."}
           {mode === "login" &&
             (isMail
               ? "Use your Whispr account. Whispr Mail is for verified accounts."
               : "This device gets its own keys, separate from your others.")}
           {mode === "recover" &&
-            "This signs out every other device, removes your passkeys and two-step sign-in, and uses up the code."}
+            "This signs out every other device, removes your passkeys, two-step sign-in and recovery email, and uses up the code."}
+          {mode === "email" &&
+            (mailed
+              ? "If that's the email on this account, a code is on its way. Using it signs out every other device and removes your passkeys."
+              : "Only works if you added one in Settings.")}
         </p>
-        <form key={mode} onSubmit={submit} className="animate-enter space-y-4">
-          <Field
-            label="Username"
-            name="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            pattern="[A-Za-z0-9_]{3,24}"
-            title="3 to 24 letters, numbers or underscores"
-            hint={mode === "register" ? "3 to 24 letters, numbers or underscores." : undefined}
-          />
+        <form key={`${mode} ${mailed}`} onSubmit={submit} className="animate-enter space-y-4">
+          {!mailed && (
+            <Field
+              label="Username"
+              name="username"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              pattern="[A-Za-z0-9_]{3,24}"
+              title="3 to 24 letters, numbers or underscores"
+              hint={mode === "register" ? "3 to 24 letters, numbers or underscores." : undefined}
+            />
+          )}
+          {mode === "email" &&
+            (mailed ? (
+              <EmailCodeField />
+            ) : (
+              <Field
+                label="Recovery email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+              />
+            ))}
           {mode === "register" && (
             <Field
               label="Display name"
@@ -127,17 +169,21 @@ export function AuthScreen() {
               minLength={8}
             />
           )}
-          <Field
-            label={mode === "recover" ? "New password" : "Password"}
-            name="password"
-            type="password"
-            autoComplete={mode === "login" ? "current-password" : "new-password"}
-            required
-            minLength={mode === "login" ? 1 : 10}
-            hint={
-              mode === "login" ? undefined : "At least 10 characters. A few random words work well."
-            }
-          />
+          {(mode !== "email" || mailed) && (
+            <Field
+              label={mode === "recover" || mode === "email" ? "New password" : "Password"}
+              name="password"
+              type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              required
+              minLength={mode === "login" ? 1 : 10}
+              hint={
+                mode === "login"
+                  ? undefined
+                  : "At least 10 characters. A few random words work well."
+              }
+            />
+          )}
           {needsCode && <CodeField autoFocus />}
           {error && (
             <p role="alert" key={error} className="animate-shake text-sm text-danger">
@@ -159,6 +205,12 @@ export function AuthScreen() {
             <TextButton onClick={() => go("register")}>Create an account</TextButton>
           )}
           {mode !== "login" && <TextButton onClick={() => go("login")}>Sign in instead</TextButton>}
+          {mode === "recover" && (
+            <TextButton onClick={() => go("email")}>Use your recovery email</TextButton>
+          )}
+          {mode === "email" && (
+            <TextButton onClick={() => go("recover")}>Use a recovery code</TextButton>
+          )}
           {mode === "login" && (
             <TextButton onClick={() => go("recover")}>
               {needsCode ? "Lost your authenticator?" : "Forgot your password?"}
@@ -237,8 +289,8 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
       <div>
         <h1 className="text-xl font-semibold">Keep these recovery codes</h1>
         <p className="mt-2 text-sm text-muted">
-          There is no email reset. If you forget your password, one of these is the only way back
-          in. Each works once, and you won't see them again.
+          If you forget your password, one of these gets you back in. Each works once, and you won't
+          see them again.
         </p>
       </div>
       <CodeList codes={codes} />

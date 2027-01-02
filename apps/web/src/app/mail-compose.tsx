@@ -10,6 +10,7 @@ import { readOutgoing, type Outgoing } from "../lib/media.ts"
 import { Avatar } from "../ui/avatar.tsx"
 import { Name } from "../ui/badges.tsx"
 import { Button, ErrorNote, Field, IconButton } from "../ui/kit.tsx"
+import { Mistyped } from "../ui/mistyped.tsx"
 import { useContacts } from "./dialogs.tsx"
 import { MailPage } from "./mail-page.tsx"
 
@@ -394,23 +395,11 @@ function People({
         </Button>
       </div>
       {mistyped && (
-        <div role="alert" className="mt-2 text-sm">
-          <p className="[overflow-wrap:anywhere]">
-            Did you mean <strong className="font-medium">{mistyped.meant}</strong>?
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              className="max-md:min-h-11"
-              onClick={() => addEmail(mistyped.meant, true)}
-            >
-              Yes, use that
-            </Button>
-            <Button className="max-md:min-h-11" onClick={() => addEmail(mistyped.typed, true)}>
-              No, keep mine
-            </Button>
-          </div>
-        </div>
+        <Mistyped
+          meant={mistyped.meant}
+          onUse={() => addEmail(mistyped.meant, true)}
+          onKeep={() => addEmail(mistyped.typed, true)}
+        />
       )}
       {suggested.length > 0 && (
         <ul aria-label="Matching contacts" className="mt-1.5 rounded-lg border p-1">

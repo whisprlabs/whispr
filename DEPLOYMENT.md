@@ -121,25 +121,26 @@ People who use a browser sign in at the new address and compare the code. Then t
 
 ## Settings
 
-| Variable                     | Default              | Meaning                                                                                  |
-| ---------------------------- | -------------------- | ---------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | required             | Postgres 16 or newer                                                                     |
-| `ORIGIN`                     | required             | The address people open. Requests from anywhere else are refused                         |
-| `BLOB_DIR`                   | required             | Folder for encrypted files                                                               |
-| `UPLOAD_LIMIT_MB`            | `5000`               | Room for everyone's files together                                                       |
-| `MIN_FREE_DISK_MB`           | `1000`               | Uploads and messages pause below this much free disk. Raise it on a shared disk          |
-| `WEB_DIR`                    | none                 | Built web app to serve. Leave out if something else serves it                            |
-| `APPS_DIR`                   | none                 | Folder with the installers and `apps.json`, served under `/files/`                       |
-| `OLD_ORIGIN`                 | none                 | The address before, if you moved. See above                                              |
-| `HOST`, `PORT`               | `127.0.0.1`, `4600`  | Where to listen                                                                          |
-| `CLIENT_IP_HEADER`           | the socket's address | Header with the visitor's address, for rate limits                                       |
-| `ROLES`                      | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                                         |
-| `REDIS_URL`                  | none                 | Shares events and presence between processes. Rate limits count per process              |
-| `RATE_LIMIT_SCALE`           | `1`                  | Multiplies all limits. For load tests                                                    |
-| `MAIL_DOMAIN`, `MAIL_SECRET` | none                 | Receive normal email. Set both or neither. The secret needs 32 characters                |
-| `MAIL_SEND_URL`              | none                 | Address that sends email, `https://`, `smtps://` or `smtp://`. Without it, none goes out |
-| `MAIL_DKIM_KEY`              | none                 | Signs email that goes to a mail server                                                   |
-| `MAIL_ORIGIN`                | none                 | A second address that shows only mail                                                    |
-| `LOG_LEVEL`                  | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                             |
+| Variable                     | Default              | Meaning                                                                                                                                                           |
+| ---------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | required             | Postgres 16 or newer                                                                                                                                              |
+| `ORIGIN`                     | required             | The address people open. Requests from anywhere else are refused                                                                                                  |
+| `BLOB_DIR`                   | required             | Folder for encrypted files                                                                                                                                        |
+| `UPLOAD_LIMIT_MB`            | `5000`               | Room for everyone's files together                                                                                                                                |
+| `MIN_FREE_DISK_MB`           | `1000`               | Uploads and messages pause below this much free disk. Raise it on a shared disk                                                                                   |
+| `WEB_DIR`                    | none                 | Built web app to serve. Leave out if something else serves it                                                                                                     |
+| `APPS_DIR`                   | none                 | Folder with the installers and `apps.json`, served under `/files/`                                                                                                |
+| `OLD_ORIGIN`                 | none                 | The address before, if you moved. See above                                                                                                                       |
+| `HOST`, `PORT`               | `127.0.0.1`, `4600`  | Where to listen                                                                                                                                                   |
+| `CLIENT_IP_HEADER`           | the socket's address | Header with the visitor's address, for rate limits                                                                                                                |
+| `ROLES`                      | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                                                                                                                  |
+| `REDIS_URL`                  | none                 | Shares events and presence between processes. Rate limits count per process                                                                                       |
+| `RATE_LIMIT_SCALE`           | `1`                  | Multiplies all limits. For load tests                                                                                                                             |
+| `MAIL_DOMAIN`, `MAIL_SECRET` | none                 | Receive normal email. Set both or neither. The secret needs 32 characters                                                                                         |
+| `MAIL_SEND_URL`              | none                 | Address that sends email, `https://`, `smtps://` or `smtp://`. Without it, none goes out                                                                          |
+| `MAIL_DKIM_KEY`              | none                 | Signs email that goes to a mail server                                                                                                                            |
+| `RECOVERY_KEY`               | none                 | Lets people add a recovery email. At least 32 random characters, needs `MAIL_SEND_URL`. Keep a copy away from the database: without it, those emails stop working |
+| `MAIL_ORIGIN`                | none                 | A second address that shows only mail                                                                                                                             |
+| `LOG_LEVEL`                  | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                                                                                                      |
 
 Files are on local disk, so every `api` process must share that folder.

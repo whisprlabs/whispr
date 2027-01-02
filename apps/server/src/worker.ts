@@ -14,6 +14,7 @@ const {
   members,
   messages,
   officialMessages,
+  emailCodes,
   passkeyChallenges,
   reports,
   sessions,
@@ -41,6 +42,7 @@ export async function cleanUp({ db, blobs: files }: Context): Promise<void> {
   await db.delete(messages).where(lt(messages.at, expired))
   await db.delete(welcomes).where(lt(welcomes.at, expired))
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()))
+  await db.delete(emailCodes).where(lt(emailCodes.expiresAt, new Date()))
   await db.delete(passkeyChallenges).where(lt(passkeyChallenges.expiresAt, new Date()))
   await db.delete(reports).where(lt(reports.resolvedAt, daysAgo(90)))
   await db.delete(officialMessages).where(lt(officialMessages.at, daysAgo(90)))

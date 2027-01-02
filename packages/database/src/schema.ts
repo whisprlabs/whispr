@@ -30,6 +30,8 @@ export const users = pgTable("users", {
   totpSecret: text("totp_secret"),
   /** When the last accepted code was from, in steps of 30 seconds, so none works twice. */
   totpStep: integer("totp_step"),
+  /** A keyed fingerprint of an address, never the address. The key isn't in the database. */
+  recoveryEmail: text("recovery_email"),
   privacy: jsonb("privacy").notNull(),
   role: text("role", { enum: ["user", "admin"] })
     .notNull()
@@ -79,6 +81,22 @@ export const recoveryCodes = pgTable("recovery_codes", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
 })
+
+/** Codes on their way to someone's email. Like the address, only kept as keyed fingerprints. */
+export const emailCodes = pgTable(
+  "email_codes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    purpose: text("purpose", { enum: ["add", "recover"] }).notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    codeHash: text("code_hash").notNull(),
+    tries: integer("tries").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.purpose] })],
+)
 
 export const passkeys = pgTable(
   "passkeys",
