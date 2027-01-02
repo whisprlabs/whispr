@@ -86,11 +86,12 @@ Each person can write to 50 addresses a day. Only verified accounts can send, bu
    ```
 
 4. In DNS, add a TXT record `whispr._domainkey` with `v=DKIM1; k=rsa; p=` and the public half after it: `openssl pkey -in dkim.pem -pubout -outform DER | base64 -w0`. If nobody else sends email from that server, also add `ip4:` and its public address to the domain's SPF record. On a shared one that would let the others send as you, and the signature is enough.
-5. In Whispr's `.env`, set `MAIL_SEND_URL=smtp://` and then `LISTEN` with `:2525` after it. Run the `up -d` command again.
+5. So that people hear about email that couldn't be delivered, add a TXT record on `out` with `v=spf1 a -all`. Set the domain's `_dmarc` record to `v=DMARC1; p=reject; aspf=s;`, or others on that server could use it to send as you.
+6. In Whispr's `.env`, set `MAIL_SEND_URL=smtp://` and then `LISTEN` with `:2525` after it. Run the `up -d` command again.
 
 If you already have a mail server, use `MAIL_SEND_URL=smtps://user:password@mail.example.org` instead. Percent-encode the user and password, so `@` becomes `%40`. The account has to be allowed to send as every address on your domain. Leave out `MAIL_DKIM_KEY` if that server signs.
 
-Email that can't be delivered yet waits on the sending server for up to five days, readable to whoever runs it. New senders often land in spam at first.
+Email that can't be delivered yet waits on the sending server for up to five days, readable to whoever runs it. New senders often land in spam at first. Some services refuse whole hosting companies: Outlook, Hotmail and Live answer with `S3140`, and only Microsoft can lift that.
 
 #### Through Cloudflare
 
