@@ -1,3 +1,4 @@
+import { createPrivateKey } from "node:crypto"
 import { z } from "zod"
 
 /** Compose passes an empty string for what isn't set. */
@@ -7,6 +8,15 @@ const optional = z
   .transform((value) => value || undefined)
 
 const origin = z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin)
+
+const toPem = (key: string) => `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----`
+const isKey = (key: string) => {
+  try {
+    return !!createPrivateKey(toPem(key))
+  } catch {
+    return false
+  }
+}
 
 const env = z
   .object({
@@ -42,9 +52,25 @@ const env = z
     MAIL_SECRET: optional.pipe(z.string().min(32).optional()),
     /**
      * Takes email to send: a mail server at smtps://user:password@host, or something that works as
-     * the Worker in infrastructure/mail does. Without it, none goes out.
+     * the Worker in infrastructure/mail does. On a private network smtp:// works too. Without it,
+     * none goes out.
      */
-    MAIL_SEND_URL: optional.pipe(z.url({ protocol: /^(https?|smtps)$/ }).optional()),
+    MAIL_SEND_URL: optional.pipe(
+      z
+        .url({ protocol: /^(https?|smtps?)$/ })
+        .refine((url) => !url.startsWith("smtp:") || !new URL(url).username, {
+          message: "Use smtps:// with a password, or it can be read on the way",
+        })
+        .optional(),
+    ),
+    /** Signs what goes to a mail server, for the DNS record whispr._domainkey. PKCS #8 in base64. */
+    MAIL_DKIM_KEY: optional.pipe(
+      z
+        .string()
+        .refine(isKey, { message: "MAIL_DKIM_KEY has to be a private key in base64" })
+        .transform(toPem)
+        .optional(),
+    ),
     /** A second address of this server that shows only mail. */
     MAIL_ORIGIN: optional.pipe(origin.optional()),
   })

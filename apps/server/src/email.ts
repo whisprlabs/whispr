@@ -32,8 +32,11 @@ const REFUSALS: Record<string, () => HttpError> = {
 }
 
 /** Hands one email to a mail server, which delivers it and tells the sender if it can't. */
-async function sendSmtp(address: string, { from, to, attachments, ...email }: Email) {
-  const url = new URL(address)
+async function sendSmtp(
+  { MAIL_SEND_URL, MAIL_DOMAIN, MAIL_DKIM_KEY }: Config,
+  { from, to, attachments, ...email }: Email,
+) {
+  const url = new URL(MAIL_SEND_URL!)
   url.searchParams.set("connectionTimeout", "15000")
   url.searchParams.set("socketTimeout", "60000")
   let sent: { messageId: string; rejected: string[] }
@@ -48,6 +51,9 @@ async function sendSmtp(address: string, { from, to, attachments, ...email }: Em
         contentType: type,
         encoding: "base64",
       })),
+      ...(MAIL_DKIM_KEY && {
+        dkim: { domainName: MAIL_DOMAIN!, keySelector: "whispr", privateKey: MAIL_DKIM_KEY },
+      }),
     })
   } catch (error) {
     const { code, responseCode } = error as { code?: string; responseCode?: number }
@@ -66,8 +72,9 @@ async function sendSmtp(address: string, { from, to, attachments, ...email }: Em
 }
 
 /** Hands one email to whatever sends it, and returns the id that answers will refer to. */
-export async function sendEmail({ MAIL_SEND_URL, MAIL_SECRET }: Config, email: Email) {
-  if (MAIL_SEND_URL!.startsWith("smtps:")) return sendSmtp(MAIL_SEND_URL!, email)
+export async function sendEmail(config: Config, email: Email) {
+  const { MAIL_SEND_URL, MAIL_SECRET } = config
+  if (MAIL_SEND_URL!.startsWith("smtp")) return sendSmtp(config, email)
   let response: Response
   let answer: { messageId?: unknown; code?: unknown }
   try {

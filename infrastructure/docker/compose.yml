@@ -21,6 +21,7 @@ services:
       MAIL_DOMAIN: ${MAIL_DOMAIN:-}
       MAIL_SECRET: ${MAIL_SECRET:-}
       MAIL_SEND_URL: ${MAIL_SEND_URL:-}
+      MAIL_DKIM_KEY: ${MAIL_DKIM_KEY:-}
       MAIL_ORIGIN: ${MAIL_ORIGIN:-}
     # Only your reverse proxy should reach this. It has no TLS of its own.
     ports: ["127.0.0.1:${PORT:-4600}:4600"]

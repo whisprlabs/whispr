@@ -86,7 +86,7 @@ Conversations use [Messaging Layer Security](https://www.rfc-editor.org/rfc/rfc9
 | `packages/sdk`      | The client without a screen: sync, storage, retries. Write your own UI |
 | `packages/protocol` | Types and validation shared by both sides                              |
 | `packages/database` | Schema and migrations                                                  |
-| `infrastructure`    | Docker Compose, and the Worker that carries normal email               |
+| `infrastructure`    | Docker Compose, and what carries normal email                          |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) goes deeper, and [why MLS](docs/security/protocol-selection.md) covers what else we looked at. [DESIGN.md](DESIGN.md) explains how it looks and moves, and why.
 

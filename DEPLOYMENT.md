@@ -72,15 +72,25 @@ Do the steps above first. Then send through your own mail server, or through Clo
 
 Each person can write to 50 addresses a day. Only verified accounts can send, but your domain's reputation is still in their hands, so give the badge to people you trust.
 
-#### Through your own mail server
+#### Through your own server
 
-This needs a mail server that can already deliver to other services, such as mailcow or Postfix. Its address needs a matching reverse DNS name, and its provider has to allow outgoing port 25.
+[`infrastructure/sender`](infrastructure/sender) delivers straight to other services. It can run next to Whispr, or on another server that Whispr reaches over a private network such as Tailscale or WireGuard. It needs a provider that allows outgoing port 25, which most home connections don't, and an address with a reverse DNS name that points back to it. It only takes email from Whispr, and only for your domain.
 
-1. Add your domain to the mail server, with an account that may send as any address on it. Email for the domain has to keep going to Cloudflare. In mailcow, turn on "Relay this domain" and "Relay non-existing mailboxes only", or it keeps bounces to itself.
-2. In DNS, add the server to the domain's SPF record, and add the DKIM key that the server signs with.
-3. In `.env`, set `MAIL_SEND_URL=smtps://user:password@mail.example.org`, then run the `up -d` command again. Percent-encode the user and password, so `@` becomes `%40`. It uses port 465 unless you add another, and the server needs a valid certificate.
+1. Point a name such as `out.example.org` at that server, without a proxy in front.
+2. Copy the folder there, and next to `compose.yml` make a `.env` with `SENDER_NAME=out.example.org`, `MAIL_DOMAIN=example.org`, `LISTEN` set to that server's private address and `WHISPR_ADDRESS` set to the Whispr server's. Start it with `docker compose up -d --build`.
+3. Make a key that proves email is from your domain, and put it in Whispr's `.env` as `MAIL_DKIM_KEY`:
 
-New senders often land in spam at first.
+   ```sh
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dkim.pem
+   openssl pkcs8 -topk8 -nocrypt -in dkim.pem -outform DER | base64 -w0
+   ```
+
+4. In DNS, add a TXT record `whispr._domainkey` with `v=DKIM1; k=rsa; p=` and the public half after it: `openssl pkey -in dkim.pem -pubout -outform DER | base64 -w0`. Add `ip4:` and the server's public address to the domain's SPF record.
+5. In Whispr's `.env`, set `MAIL_SEND_URL=smtp://` and then `LISTEN` with `:2525` after it. Run the `up -d` command again.
+
+If you already have a mail server, use `MAIL_SEND_URL=smtps://user:password@mail.example.org` instead. Percent-encode the user and password, so `@` becomes `%40`. The account has to be allowed to send as every address on your domain. Leave out `MAIL_DKIM_KEY` if that server signs.
+
+Email that can't be delivered yet waits on the sending server for up to five days, readable to whoever runs it. New senders often land in spam at first.
 
 #### Through Cloudflare
 
@@ -110,24 +120,25 @@ People who use a browser sign in at the new address and compare the code. Then t
 
 ## Settings
 
-| Variable                     | Default              | Meaning                                                                         |
-| ---------------------------- | -------------------- | ------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | required             | Postgres 16 or newer                                                            |
-| `ORIGIN`                     | required             | The address people open. Requests from anywhere else are refused                |
-| `BLOB_DIR`                   | required             | Folder for encrypted files                                                      |
-| `UPLOAD_LIMIT_MB`            | `5000`               | Room for everyone's files together                                              |
-| `MIN_FREE_DISK_MB`           | `1000`               | Uploads and messages pause below this much free disk. Raise it on a shared disk |
-| `WEB_DIR`                    | none                 | Built web app to serve. Leave out if something else serves it                   |
-| `APPS_DIR`                   | none                 | Folder with the installers and `apps.json`, served under `/files/`              |
-| `OLD_ORIGIN`                 | none                 | The address before, if you moved. See above                                     |
-| `HOST`, `PORT`               | `127.0.0.1`, `4600`  | Where to listen                                                                 |
-| `CLIENT_IP_HEADER`           | the socket's address | Header with the visitor's address, for rate limits                              |
-| `ROLES`                      | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                                |
-| `REDIS_URL`                  | none                 | Shares events and presence between processes. Rate limits count per process     |
-| `RATE_LIMIT_SCALE`           | `1`                  | Multiplies all limits. For load tests                                           |
-| `MAIL_DOMAIN`, `MAIL_SECRET` | none                 | Receive normal email. Set both or neither. The secret needs 32 characters       |
-| `MAIL_SEND_URL`              | none                 | `https://` or `smtps://` address that sends email. Without it, none goes out    |
-| `MAIL_ORIGIN`                | none                 | A second address that shows only mail                                           |
-| `LOG_LEVEL`                  | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                    |
+| Variable                     | Default              | Meaning                                                                                  |
+| ---------------------------- | -------------------- | ---------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | required             | Postgres 16 or newer                                                                     |
+| `ORIGIN`                     | required             | The address people open. Requests from anywhere else are refused                         |
+| `BLOB_DIR`                   | required             | Folder for encrypted files                                                               |
+| `UPLOAD_LIMIT_MB`            | `5000`               | Room for everyone's files together                                                       |
+| `MIN_FREE_DISK_MB`           | `1000`               | Uploads and messages pause below this much free disk. Raise it on a shared disk          |
+| `WEB_DIR`                    | none                 | Built web app to serve. Leave out if something else serves it                            |
+| `APPS_DIR`                   | none                 | Folder with the installers and `apps.json`, served under `/files/`                       |
+| `OLD_ORIGIN`                 | none                 | The address before, if you moved. See above                                              |
+| `HOST`, `PORT`               | `127.0.0.1`, `4600`  | Where to listen                                                                          |
+| `CLIENT_IP_HEADER`           | the socket's address | Header with the visitor's address, for rate limits                                       |
+| `ROLES`                      | `api,gateway,worker` | Split into processes. Then `REDIS_URL` is needed                                         |
+| `REDIS_URL`                  | none                 | Shares events and presence between processes. Rate limits count per process              |
+| `RATE_LIMIT_SCALE`           | `1`                  | Multiplies all limits. For load tests                                                    |
+| `MAIL_DOMAIN`, `MAIL_SECRET` | none                 | Receive normal email. Set both or neither. The secret needs 32 characters                |
+| `MAIL_SEND_URL`              | none                 | Address that sends email, `https://`, `smtps://` or `smtp://`. Without it, none goes out |
+| `MAIL_DKIM_KEY`              | none                 | Signs email that goes to a mail server                                                   |
+| `MAIL_ORIGIN`                | none                 | A second address that shows only mail                                                    |
+| `LOG_LEVEL`                  | `info`               | `silent`, `error`, `warn`, `info` or `debug`                                             |
 
 Files are on local disk, so every `api` process must share that folder.

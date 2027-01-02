@@ -1,6 +1,7 @@
+import { generateKeyPairSync } from "node:crypto"
 import { once } from "node:events"
 import type { AddressInfo } from "node:net"
-import { SMTPServer, type SMTPServerEnvelope } from "smtp-server"
+import { SMTPServer, type SMTPServerEnvelope, type SMTPServerOptions } from "smtp-server"
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest"
 import { loadConfig } from "../src/config.ts"
 import { sendEmail } from "../src/email.ts"
@@ -12,9 +13,7 @@ let sent: { envelope: SMTPServerEnvelope; raw: string }[] = []
 let refuse: { rcpt?: Record<string, number>; data?: number } = {}
 const no = (responseCode: number) => Object.assign(new Error("no"), { responseCode })
 
-// Comes with a certificate for tests, which nothing trusts.
-const mailServer = new SMTPServer({
-  secure: true,
+const options: SMTPServerOptions = {
   onAuth: ({ username, password }, _session, done) =>
     username === USER && password === PASSWORD ? done(null, { user: USER }) : done(no(535)),
   onRcptTo: ({ address }, _session, done) => {
@@ -30,21 +29,28 @@ const mailServer = new SMTPServer({
       done()
     })
   },
-})
+}
+// Comes with a certificate for tests, which nothing trusts.
+const mailServer = new SMTPServer({ ...options, secure: true })
 mailServer.on("error", () => {})
+/** As on a private network: no login and no encryption. */
+const plainServer = new SMTPServer({ ...options, disabledCommands: ["AUTH", "STARTTLS"] })
 
 const config = (password = PASSWORD, options = "?tls.rejectUnauthorized=false") => {
   const { port } = mailServer.server.address() as AddressInfo
   const login = `${encodeURIComponent(USER)}:${encodeURIComponent(password)}`
-  return loadConfig({
+  return withUrl(`smtps://${login}@127.0.0.1:${port}${options}`)
+}
+const withUrl = (MAIL_SEND_URL: string, more = {}) =>
+  loadConfig({
     DATABASE_URL: "postgres://localhost/none",
     ORIGIN: "https://whispr.test",
     BLOB_DIR: "none",
     MAIL_DOMAIN: "mail.test",
     MAIL_SECRET: "s".repeat(40),
-    MAIL_SEND_URL: `smtps://${login}@127.0.0.1:${port}${options}`,
+    MAIL_SEND_URL,
+    ...more,
   })
-}
 const email = (more = {}) => ({
   from: { email: "cat@mail.test", name: 'Cat, "the" <x@evil.test>' },
   to: ["a@example.org"],
@@ -58,8 +64,14 @@ const email = (more = {}) => ({
 beforeAll(async () => {
   mailServer.listen(0, "127.0.0.1")
   await once(mailServer.server, "listening")
+  plainServer.listen(0, "127.0.0.1")
+  await once(plainServer.server, "listening")
 })
-afterAll(() => new Promise<void>((resolve) => mailServer.close(resolve)))
+afterAll(async () => {
+  for (const server of [mailServer, plainServer]) {
+    await new Promise<void>((resolve) => server.close(resolve))
+  }
+})
 beforeEach(() => {
   sent = []
   refuse = {}
@@ -117,4 +129,17 @@ it("sends nothing with a wrong password, or to a server it can't be sure of", as
   await expect(sendEmail(config("wrong"), email())).rejects.toThrow("refused this")
   await expect(sendEmail(config(PASSWORD, ""), email())).rejects.toThrow("didn't answer")
   expect(sent).toEqual([])
+})
+
+it("signs for the domain, and can use a private network without a password", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  const key = privateKey.export({ type: "pkcs8", format: "der" }).toString("base64")
+  const url = `smtp://127.0.0.1:${(plainServer.server.address() as AddressInfo).port}`
+  await sendEmail(withUrl(url, { MAIL_DKIM_KEY: key }), email())
+  expect(sent[0]!.raw).toMatch(/^DKIM-Signature: v=1;[^]*d=mail\.test;[^]*s=whispr;/m)
+  await sendEmail(withUrl(url), email())
+  expect(sent[1]!.raw).not.toContain("DKIM-Signature")
+
+  expect(() => withUrl("smtp://user:password@127.0.0.1")).toThrow("smtps://")
+  expect(() => withUrl(url, { MAIL_DKIM_KEY: "nonsense" })).toThrow("MAIL_DKIM_KEY")
 })

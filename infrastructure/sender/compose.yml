@@ -1,0 +1,21 @@
+name: whispr-sender
+
+services:
+  sender:
+    build: .
+    restart: unless-stopped
+    environment:
+      SENDER_NAME: ${SENDER_NAME:?A name that points at this server, such as out.example.org}
+      MAIL_DOMAIN: ${MAIL_DOMAIN:?What comes after the @ in addresses}
+      WHISPR_ADDRESS: ${WHISPR_ADDRESS:?The private address of the Whispr server}
+      # A private network only, such as Tailscale or WireGuard. There is no encryption on this step.
+      LISTEN: ${LISTEN:?The private address of this server}
+    # Docker's own network can hide who is connecting, and only the Whispr server may.
+    network_mode: host
+    volumes: ["queue:/var/spool/postfix"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: { options: { max-size: 1m, max-file: "2" } }
+
+volumes:
+  queue:
