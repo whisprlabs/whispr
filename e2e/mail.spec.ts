@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
-import { PASSWORD, shownCode, signUp, verify, watch, type Person } from "./helpers.ts"
+import { PASSWORD, openAccount, shownCode, signUp, verify, watch, type Person } from "./helpers.ts"
 
 interface Sent {
   from: { email: string; name: string }
@@ -430,5 +430,74 @@ test.describe("the address that shows only mail", () => {
     await page.screenshot({ path: info.outputPath("phone-thread.png") })
     const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
     expect(wide).toBe(false)
+  })
+  test("mails a code to get back in with, for someone who added an email", async ({
+    browser,
+  }, info) => {
+    const { page, username } = await signUp(browser, "Rae")
+    watch(page, problems)
+    const dialog = page.getByRole("dialog")
+    const mailedCode = () => /\b\d{8}\b/.exec(sent.at(-1)!.text)![0]
+    const check = async () =>
+      expect(
+        (
+          await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze()
+        ).violations,
+      ).toEqual([])
+    await openAccount(page)
+    await page.getByRole("button", { name: "Add email" }).click()
+    await dialog.getByLabel("Email").fill("rae@gmail.con")
+    await dialog.getByLabel("Your password").fill(PASSWORD)
+    const before = sent.length
+    await dialog.getByRole("button", { name: "Send code" }).click()
+    await expect(dialog.getByText("Did you mean rae@gmail.com?")).toBeVisible()
+    expect(sent).toHaveLength(before)
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("add.png") })
+    await check()
+    await dialog.getByRole("button", { name: "Yes, use that" }).click()
+    await dialog.getByRole("button", { name: "Send code" }).click()
+    await expect(dialog.getByText("We sent a code to rae@gmail.com")).toBeVisible()
+    await dialog.getByLabel("Code from the email").fill("00000000")
+    await dialog.getByRole("button", { name: "Confirm email" }).click()
+    await expect(dialog.getByRole("alert")).toContainText("doesn't match")
+    await dialog.getByLabel("Code from the email").fill(mailedCode())
+    await dialog.getByRole("button", { name: "Confirm email" }).click()
+    const on = page.getByText("We can't show you which address it is")
+    await expect(on).toBeVisible()
+    await on.scrollIntoViewIfNeeded()
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("on.png") })
+
+    await page.getByRole("button", { name: "Sign out" }).click()
+    await dialog.getByRole("button", { name: "Sign out" }).click()
+    await page.getByRole("button", { name: "Forgot your password?" }).click()
+    await page.getByRole("button", { name: "Use your recovery email" }).click()
+    await page.getByLabel("Username").fill(username)
+    await page.getByLabel("Recovery email").fill("rae@gmail.com")
+    const asked = sent.length
+    await page.getByRole("button", { name: "Send code" }).click()
+    await expect(page.getByText("a code is on its way")).toBeVisible()
+    await expect.poll(() => sent.length).toBe(asked + 1)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("back-phone.png") })
+    await check()
+    await page.getByLabel("Code from the email").fill(mailedCode())
+    await page.getByLabel("New password").fill("a brand new password")
+    await page.getByRole("button", { name: "Reset password" }).click()
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible()
+
+    await page.goto("/privacy")
+    await page.getByRole("heading", { name: "We will not give anyone" }).scrollIntoViewIfNeeded()
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("policy-phone.png") })
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.getByRole("heading", { name: "We will not give anyone" }).scrollIntoViewIfNeeded()
+    await settled(page)
+    await page.screenshot({ path: info.outputPath("policy.png") })
+    await check()
   })
 })

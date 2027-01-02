@@ -188,7 +188,7 @@ const Privacy = () => (
       rows={[
         [
           "Account",
-          "Username, a password hash, and the day you joined. No email, phone number or birthday.",
+          "Username, a password hash, and the day you joined. No phone number or birthday, and no email unless you add one.",
         ],
         [
           "Profile",
@@ -201,6 +201,10 @@ const Privacy = () => (
         [
           "Ways to sign in",
           "If you use two-step sign-in, the secret it shares with your authenticator app. For each passkey its public key, a name, this site's address and when you added it. Kept until you turn them off or use a recovery code.",
+        ],
+        [
+          "Recovery email",
+          "Completely optional, and nothing asks you for one. If you add it, we never store the address itself. We keep a fingerprint of it, made with a secret key that isn't in the database. It can be compared with an address you type in, and can't be turned back into one. Gone when you remove it or delete your account.",
         ],
         ["Connections", "Your contacts, people you've blocked, and who is in which conversation."],
         [
@@ -230,6 +234,37 @@ const Privacy = () => (
         ],
       ]}
     />
+    <h2>We will not give anyone your recovery email</h2>
+    <p>
+      <strong>
+        Not advertisers, not other companies, not governments, and not law enforcement. Nobody.
+      </strong>
+    </p>
+    <p>
+      We also made sure we can't. The address is never stored, so there is none to sell, leak or
+      hand over. If a court orders us to give up what we have, that's a fingerprint nobody can read.
+    </p>
+    <p>Here is where that stops, so you can decide for yourself:</p>
+    <ul>
+      <li>
+        When you type your address in, this server uses it to send you a code and then forgets it.
+        If your email service is slow, the server that delivers our mail keeps trying for up to five
+        days, and has the address until then.
+      </li>
+      <li>
+        This is about what's kept. Whoever runs a server could change its code to keep addresses
+        that are typed in later. This code doesn't, and anyone can read it.
+      </li>
+      <li>Your email service sees that Whispr sent you a code.</li>
+      <li>
+        Someone with the fingerprint, the secret key and a guess at your address could check whether
+        the guess is right.
+      </li>
+      <li>
+        An address you turn on for Whispr Mail is something else. It contains your username, and
+        everyone you write to sees it.
+      </li>
+    </ul>
     <h2>What isn't</h2>
     <ul>
       <li>

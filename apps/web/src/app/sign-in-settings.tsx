@@ -4,9 +4,11 @@ import { Copy } from "lucide-react"
 import { useState } from "react"
 import { attempt, client, messageOf, toast } from "../lib/client.ts"
 import { exact } from "../lib/format.ts"
+import { likelyMeant } from "../lib/mail.ts"
 import { canUsePasskeys, createPasskey } from "../lib/passkeys.ts"
 import { deviceName } from "../lib/platform.ts"
 import { Button, Dialog, ErrorNote, Field, Spinner } from "../ui/kit.tsx"
+import { Mistyped } from "../ui/mistyped.tsx"
 import { PasswordDialog } from "../ui/password-dialog.tsx"
 import { Qr } from "../ui/qr.tsx"
 import { Confirm } from "./info.tsx"
@@ -145,6 +147,160 @@ export const CodeField = ({ autoFocus = false }: { autoFocus?: boolean }) => (
     autoFocus={autoFocus}
   />
 )
+
+export const EmailCodeField = () => (
+  <Field
+    label="Code from the email"
+    name="emailCode"
+    inputMode="numeric"
+    autoComplete="one-time-code"
+    pattern="\s*(\d\s*){8}"
+    title="Eight digits"
+    hint="It can take a minute. Look in your spam folder too."
+    required
+    autoFocus
+  />
+)
+
+export function RecoveryEmail({ on }: { on: boolean }) {
+  const [dialog, setDialog] = useState<"add" | "remove" | null>(null)
+  return (
+    <>
+      {on && (
+        <p className="mb-3 text-sm">
+          It's on. We can't show you which address it is, because we don't have it.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => setDialog("add")}>{on ? "Change email" : "Add email"}</Button>
+        {on && <Button onClick={() => setDialog("remove")}>Remove email</Button>}
+      </div>
+      {dialog === "add" && <AddEmail onClose={() => setDialog(null)} />}
+      {dialog === "remove" && (
+        <PasswordDialog
+          title="Remove your recovery email?"
+          description="After that, only a recovery code gets you back in if you forget your password."
+          action="Remove email"
+          danger
+          onConfirm={async (password) => {
+            await client.removeRecoveryEmail(password)
+            toast("Recovery email removed")
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  )
+}
+
+function AddEmail({ onClose }: { onClose: () => void }) {
+  const [email, setEmail] = useState("")
+  const [kept, setKept] = useState<string>()
+  const [asking, setAsking] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const meant = likelyMeant(email.trim())
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={sent ? "Check your email" : "Add a recovery email"}
+      description={
+        sent
+          ? `We sent a code to ${email.trim()}. Enter it here within 15 minutes.`
+          : "Anyone who can read this inbox can choose a new password for you, so pick one that is well protected. They can't read your old messages."
+      }
+    >
+      <form
+        className="space-y-4"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          const form = new FormData(event.currentTarget)
+          if (!sent && meant && kept !== email) return setAsking(true)
+          setBusy(true)
+          setError(undefined)
+          try {
+            if (sent) {
+              await client.confirmRecoveryEmail(String(form.get("emailCode")))
+              toast("Recovery email added")
+              return onClose()
+            }
+            await client.api.addRecoveryEmail(String(form.get("password")), email.trim())
+            setSent(true)
+          } catch (cause) {
+            setError(messageOf(cause))
+          }
+          setBusy(false)
+        }}
+      >
+        {sent ? (
+          <EmailCodeField />
+        ) : (
+          <>
+            <div>
+              <Field
+                label="Email"
+                type="email"
+                autoComplete="email"
+                required
+                autoFocus
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                  setAsking(false)
+                }}
+              />
+              {asking && meant && (
+                <Mistyped
+                  meant={meant}
+                  onUse={() => {
+                    setEmail(meant)
+                    setAsking(false)
+                  }}
+                  onKeep={() => {
+                    setKept(email)
+                    setAsking(false)
+                  }}
+                />
+              )}
+            </div>
+            <Field
+              label="Your password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          </>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          {sent && (
+            <Button
+              variant="ghost"
+              className="mr-auto"
+              onClick={() => {
+                setSent(false)
+                setError(undefined)
+              }}
+            >
+              Back
+            </Button>
+          )}
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" busy={busy}>
+            {sent ? "Confirm email" : "Send code"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
 
 export function Passkeys() {
   const { data, error, isPending, refetch } = useQuery({

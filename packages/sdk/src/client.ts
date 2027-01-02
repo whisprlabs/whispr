@@ -32,7 +32,14 @@ import {
   type WelcomeEnvelope,
   type WireMessage,
 } from "@whispr/protocol"
-import { Api, ApiError, NetworkError, type Progress, type Transport } from "./api.ts"
+import {
+  Api,
+  ApiError,
+  NetworkError,
+  type Progress,
+  type RecoverByEmail,
+  type Transport,
+} from "./api.ts"
 import { applyContent, notice, type ChatContent } from "./content.ts"
 import { Mailbox } from "./mail.ts"
 import { LiveSocket } from "./socket.ts"
@@ -216,6 +223,9 @@ export class WhisprClient {
   recover = (form: { username: string; code: string; newPassword: string }, device: string) =>
     this.#enter(device, (keys) => this.api.recover({ ...form, device: keys }))
 
+  recoverByEmail = (form: RecoverByEmail, device: string) =>
+    this.#enter(device, (keys) => this.api.recoverByEmail({ ...form, device: keys }))
+
   /** This device's own public key, read from local storage and never from the server. */
   get deviceKey(): string {
     return bytesToBase64(this.#identity!.publicKey)
@@ -287,6 +297,14 @@ export class WhisprClient {
   async turnOffTwoStep(password: string) {
     await this.api.turnOffTwoStep(password)
     await this.#patchMe({ twoStep: false })
+  }
+  async confirmRecoveryEmail(emailCode: string) {
+    await this.api.confirmRecoveryEmail(emailCode)
+    await this.#patchMe({ recoveryEmail: true })
+  }
+  async removeRecoveryEmail(password: string) {
+    await this.api.removeRecoveryEmail(password)
+    await this.#patchMe({ recoveryEmail: false })
   }
   async #patchMe(change: Partial<Me>) {
     await this.#store.write({ set: { me: (this.me = { ...this.me!, ...change }) } })

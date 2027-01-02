@@ -11,7 +11,7 @@ import {
   type PrivacySettings,
   type Role,
 } from "./common.ts"
-import type { MailSettings } from "./mail.ts"
+import { emailAddress, type MailSettings } from "./mail.ts"
 
 const keyPackages = z.array(base64(8_000)).min(1).max(100)
 export const newDevice = z.object({
@@ -42,7 +42,22 @@ export const recoverBody = z.object({
   newPassword: password,
   device: newDevice,
 })
+const emailCode = z
+  .string()
+  .transform((text) => text.replaceAll(/\s/g, ""))
+  .pipe(z.string().regex(/^\d{8}$/, "Enter the eight digits from the email"))
+export const recoverCodeBody = z.object({ username, email: emailAddress })
+export const recoverByEmailBody = z.object({
+  username,
+  emailCode,
+  newPassword: password,
+  /** From the authenticator app, for accounts with two-step sign-in. */
+  code: code.optional(),
+  device: newDevice,
+})
 export const passwordConfirmBody = z.object({ password: z.string().min(1).max(200) })
+export const recoveryEmailBody = passwordConfirmBody.extend({ email: emailAddress })
+export const emailCodeBody = z.object({ emailCode })
 export const changePasswordBody = passwordConfirmBody.extend({ newPassword: password })
 export const twoStepBody = passwordConfirmBody.extend({
   /** Made on the device: 160 bits in base32. */
@@ -200,6 +215,8 @@ export interface Me extends PublicUser {
   deviceApproved: boolean
   recoveryCodesLeft: number
   twoStep: boolean
+  /** Whether there is one, which is all the server can say. Null if it can't send email. */
+  recoveryEmail: boolean | null
   mail: MailSettings
 }
 export interface AuthResult {
